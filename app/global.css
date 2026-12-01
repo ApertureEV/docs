@@ -100,6 +100,10 @@ html > body[data-scroll-locked] {
 .ap-navlinks a:hover {
   color: var(--color-fd-foreground);
 }
+.ap-navlinks a.ap-navdemo {
+  color: var(--color-fd-primary);
+  font-weight: 500;
+}
 
 /* Home-page intro: lockup draws in the centre, then flies into the nav (components/home-intro.tsx). */
 .ap-intro {

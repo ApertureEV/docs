@@ -1,0 +1,87 @@
+---
+title: "How the pieces fit"
+description: "Tesla, the API provider, TeslaMate and Aperture, and which one talks to which."
+---
+
+Aperture is a **UI for TeslaMate**. It does not log anything itself. Before you install it, it helps to know where
+your car's data comes from and which piece does what.
+
+## The chain
+
+```text
+┌────────────────────────────────────────────────────────────────┐
+│  Tesla servers          your car reports to Tesla              │
+└────────────────────────────────────────────────────────────────┘
+                               │
+┌────────────────────────────────────────────────────────────────┐
+│  API provider (pick one, configured in TeslaMate)              │
+│   • Owner API             default · free · ~1 s streaming      │
+│   • MyTeslaMate           Fleet API proxy · pay as you go      │
+│   • Teslemetry            Fleet API proxy · paid               │
+│   • Tesla Fleet API       direct, your own developer app       │
+└────────────────────────────────────────────────────────────────┘
+                               │
+┌───────────────────────────────────────────────── your server ──┐
+│                                                                │
+│  TeslaMate  (the logger, holds your Tesla tokens)              │
+│    ├─ drives, charges, positions ──▶ database  (Postgres)      │
+│    └─ live state ──────────────────▶ mosquitto (MQTT)          │
+│                                          │                     │
+│                     Docker network       ▼                     │
+│  Aperture  (the UI) reads Postgres, subscribes to MQTT         │
+│    └─ optional own connection for extras ─ ─ ─▶ Fleet provider │
+│                                                                │
+└────────────────────────────────────────────────────────────────┘
+```
+
+| Piece | Job |
+|---|---|
+| **Tesla servers** | Where your car sends its data. Nothing on your server talks to the car directly. |
+| **API provider** | How TeslaMate gets that data from Tesla. Chosen in TeslaMate's own configuration, not in Aperture. |
+| **TeslaMate** | The logger. It polls and streams from the provider, stores everything in Postgres and publishes live state on MQTT. It holds your Tesla tokens (encrypted with its `ENCRYPTION_KEY`). |
+| **Aperture** | The UI. It reads TeslaMate's database with a [least-privilege role](./setup.mdx#create-a-least-privilege-database-role) and subscribes to MQTT, both over the Docker network. |
+
+### Aperture always needs TeslaMate
+
+Aperture **never logs on its own**. With TeslaMate stopped, Aperture still shows your history, but nothing new is
+recorded and the live dashboard stops updating. It never reads TeslaMate's `tokens` table and never asks for your
+Tesla password.
+
+## Which API provider for TeslaMate?
+
+**Keep TeslaMate on the Owner API.** It is TeslaMate's default, it is free, and it streams live data at roughly
+one-second resolution. TeslaMate's own documentation says the Owner API is
+[still available to individual owners](https://docs.teslamate.org/docs/configuration/api) and recommends staying on it
+for now.
+
+| Provider | Cost | Live resolution | Notes |
+|---|---|---|---|
+| **Owner API** (default) | Free | About 1 s (streaming) | Recommended. No extra account |
+| [MyTeslaMate](https://www.myteslamate.com/pricing) | **Pay as you go** (not free) | Fleet Telemetry, about 1 min | A hosted Fleet API proxy |
+| [Teslemetry](https://teslemetry.com/pricing) | **Paid** subscription | Fleet Telemetry, about 1 min | A hosted Fleet API proxy |
+| Tesla Fleet API direct | Tesla's developer pricing | Fleet Telemetry, about 1 min | You register your own app with Tesla |
+
+Fleet Telemetry data arrives at about **one-minute** resolution, so drives and charging curves are coarser than with
+the Owner API stream. Prices change; check each provider's pricing page.
+
+## Aperture's own Tesla connection (optional)
+
+<ComingSoon>
+The egress rules for this are merged (main <RepoLink path="pull/20">#20</RepoLink>); the feature itself is still in
+review. Names and settings may change before release.
+</ComingSoon>
+
+Some data never reaches TeslaMate's database, so Aperture can optionally connect to a Fleet API provider **itself**
+for a few extras:
+
+- **Billed Supercharger sessions**: what Tesla actually charged you, to fill in Supercharger costs.
+- **FSD miles**: only through **Teslemetry**.
+
+This connection is **off by default** and separate from TeslaMate's provider. Only the one provider you select is
+reachable, and [Ultra Secure Mode](../security/ultra-secure.mdx) blocks it. See
+[Tesla connection](../features/tesla-connection.mdx) for the hosts it may contact.
+
+## Next
+
+- [Prerequisites](./prerequisites.mdx): what you need before installing.
+- [Initial setup](./setup.mdx): add Aperture next to TeslaMate.

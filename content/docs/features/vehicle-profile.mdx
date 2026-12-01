@@ -1,0 +1,59 @@
+---
+title: "Vehicle profile"
+description: "Model, battery, chemistry, specs and warranty, decoded offline from the VIN."
+---
+
+Aperture decodes your car's VIN (from TeslaMate's `cars` table) into a **vehicle profile**: model, model year,
+factory, drive unit, battery and chemistry, plus a matching row from a reviewed spec table. It all happens **offline**,
+inside the backend. Looking things up with NHTSA is optional and off by default.
+
+Find it in **Insights → Vehicle** and **Settings → Vehicle profile**.
+
+## What is decoded
+
+- **The VIN itself**, with the check digit (49 CFR 565.15) and Tesla's code tables for manufacturer, model, body,
+  restraints, battery/energy type (position 7), drive unit, model year and plant. A code outside the reviewed tables
+  shows as **unknown**. Aperture never guesses.
+- **The spec table**, compiled into Aperture with sources per row: nominal usable kWh, chemistry, EPA range, rated
+  Wh/km, peak DC kW, battery and drive-unit warranty, and wheel and tyre sizes. A row matches on model and model year,
+  narrowed by VIN positions 7, 8 and 11 and TeslaMate's trim and marketing name. Usable-capacity figures come from
+  secondary sources, so they are marked **approx**.
+
+## What it is used for
+
+| Where | What changes |
+|---|---|
+| [Insights → Battery](./insights.mdx#battery-health) | Health and degradation are measured against the car's **nominal** capacity when new, not an estimate. Without a spec match it falls back to the estimate |
+| Charging advice | Chemistry-aware: **LFP** charge to 100 % at least weekly; **NCA/NMC** about 80 % daily. Also the Ion tool `get_charging_advice` |
+| DC charging-curve check | Flags DC sessions that started at 40 % or less but peaked below 50 % of the car's rated peak |
+| Efficiency | Rated versus real Wh/km over the car's lifetime |
+| Warranty tracker | Years and distance left on the battery and drive unit |
+| [Cost savings vs. petrol](./fuel-savings.mdx) | Picks the comparison petrol car class |
+| [Smart charging](./smart-charging.mdx) | Uses the nominal capacity for the plan |
+
+The warranty starts at the **delivery date**. It defaults to the earliest TeslaMate data; set the real date in
+**Settings → Vehicle profile → Delivery date**.
+
+## NHTSA lookups (opt-in)
+
+Two switches in **Settings → Vehicle profile**, both **off** by default:
+
+| Switch | Sends | Host | Cached |
+|---|---|---|---|
+| **Decode VIN with NHTSA** | Your VIN, once | `vpic.nhtsa.dot.gov` | Permanently (keyed by a sha256 of the VIN; the VIN itself is not stored) |
+| **Check recalls** | Make, model and model year only (no VIN) | `api.nhtsa.gov` | 24 hours |
+
+The NHTSA decode fills gaps in the offline decode and cross-checks model, model year and plant. While a switch is
+off, the [egress guard](../security/guard.mdx) refuses that host, and [Ultra Secure Mode](../security/ultra-secure.mdx)
+blocks both.
+
+## VIN privacy
+
+- The API never returns the full VIN. `Car.vin` is masked to `***********` plus the last six characters.
+- The VIN is never logged and never appears in error messages.
+- Ion and the MCP server get the decoded model information only, never the VIN, not even masked.
+
+## API
+
+`GET/PUT /api/v1/cars/:id/vehicle`, `GET /api/v1/cars/:id/vehicle/recalls` and `GET/PUT /api/v1/vehicle/settings`.
+See <RepoLink path="blob/main/docs/API.md">`docs/API.md`</RepoLink>.

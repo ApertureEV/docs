@@ -1,0 +1,104 @@
+---
+title: "Ultra Secure Mode"
+description: "No internet access and no vehicle controls, locked for the life of the process."
+---
+
+**Ultra Secure Mode** turns Aperture into a strictly local, read-only viewer of your TeslaMate data. Set one variable:
+
+```yaml
+services:
+  aperture:
+    environment:
+      APERTURE_ULTRA_SECURE: "on"
+```
+
+`on`, `1`, `true` and `yes` all switch it on. It is read once at startup and stays on until the container restarts
+without it.
+
+## What it blocks
+
+**All internet access.** Every external purpose is refused by the [egress guard](./guard.mdx), whatever is configured:
+
+| Blocked | Host |
+|---|---|
+| [DCFC Tracker](../features/dcfc.mdx) | `dcfctracker.com` |
+| [Ion](../features/ion.mdx) cloud AI providers | `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com` |
+| [NHTSA](../features/vehicle-profile.mdx) VIN decode and recalls | `vpic.nhtsa.dot.gov`, `api.nhtsa.gov` |
+| [EIA fuel prices and ECB exchange rates](../features/fuel-savings.mdx) | `api.eia.gov`, `www.ecb.europa.eu` |
+| [Tesla connection](../features/tesla-connection.mdx) (coming soon) | every Fleet API provider host |
+
+**All vehicle controls.** Car control is forced off before any `TESLAMATEAPI_*` variable is read, whatever
+`APERTURE_CAR_CONTROL` says and whichever image you run. Health reports `car_control_reason: "Ultra Secure Mode"`, and
+[smart charging](../features/smart-charging.mdx) stays advisory only.
+
+### What keeps working
+
+Everything on your own Docker network: TeslaMate's database and MQTT broker, [notifications](../features/notifications.mdx)
+to your own ntfy server, and Ion with a **local** model (for example Ollama). Maps, statistics, insights, geofences and
+time-of-use pricing are computed locally and are unaffected.
+
+### The Cloudflare exception
+
+In `APERTURE_AUTH=cloudflare_access` mode, Aperture must fetch Cloudflare Access's signing keys from
+`https://<team>.cloudflareaccess.com` to check who you are. Without them nobody could sign in, so this one host stays
+reachable. In every other auth mode, no external host is reachable at all.
+
+## Env lock versus the Settings switch
+
+There are two ways internet access can be off:
+
+| | `APERTURE_ULTRA_SECURE=on` | Settings switch |
+|---|---|---|
+| Set by | Whoever controls the compose file | A signed-in user |
+| Internet access | Off | Off or on |
+| Vehicle controls | Forced off | Unchanged |
+| Can be undone in the app | **No.** Locked for the life of the process | Yes |
+| Health | `internet_access: false`, `ultra_secure_locked: true` | `internet_access: false`, `ultra_secure_locked: false` |
+
+<ComingSoon>
+The backend already supports switching internet access at runtime (main <RepoLink path="pull/14">#14</RepoLink>).
+The **Settings** switch for it is still in review. While the environment lock is on, the switch has no effect.
+</ComingSoon>
+
+Use the environment variable when you want a guarantee that no one using the app can turn the internet back on.
+
+## Verify it
+
+The startup log says so:
+
+```text
+egress: internet=off(ultra-secure, locked) external=[] internal=[notifications] ai=local tailnet=off
+```
+
+And so does the health endpoint, which needs no sign-in:
+
+```sh
+curl -s https://aperture.your-tailnet.ts.net/api/v1/health
+```
+
+```json
+{
+  "status": "ok",
+  "egress": {
+    "external": [],
+    "internal": ["notifications"],
+    "internet_access": false,
+    "ultra_secure_locked": true,
+    "fingerprint": "<64 hex characters>"
+  },
+  "car_control": "disabled",
+  "car_control_reason": "Ultra Secure Mode"
+}
+```
+
+Check two fields:
+
+- `egress.internet_access` is `false`.
+- `egress.ultra_secure_locked` is `true`.
+
+`egress.external` lists only `<team>.cloudflareaccess.com` in Cloudflare Access mode, and is empty otherwise.
+
+<Callout type="info">
+Ultra Secure Mode is enforced inside Aperture. To have Docker enforce "no internet" as well, even against a modified
+container, combine it with the [hardened topology](./hardened.mdx).
+</Callout>

@@ -21,5 +21,7 @@ export const mainRepoUrl = (path = '') => githubUrl(site.mainRepo, path);
 export const docsRepoUrl = (path = '') => githubUrl(site.docsRepo, path);
 export const pagesUrl = () =>
   `https://${site.owner.toLowerCase()}.github.io${site.basePath ? site.basePath : ''}/`;
+/** The main repo's live demo (its own GitHub Pages site, mock data only). */
+export const demoUrl = () => `https://${site.owner.toLowerCase()}.github.io/${site.mainRepo}/`;
 /** Prefix a site-absolute path with the basePath (for fetches that bypass next/link). */
 export const withBase = (path) => `${site.basePath}${path}`;

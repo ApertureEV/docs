@@ -10,22 +10,37 @@ enforced in code by <RepoLink path="blob/main/backend/src/egress.rs">`backend/sr
 
 ## The table
 
+Every external host is pinned in <RepoLink path="blob/main/security/egress.lock">`security/egress.lock`</RepoLink>.
+Each one is reachable only while its condition holds.
+
 | Purpose | Kind | May reach | Active when |
 |---|---|---|---|
-| DCFC Tracker | external | `https://dcfctracker.com` on 443 | A DCFC Tracker key is configured |
-| AI provider: Anthropic | external | `https://api.anthropic.com` on 443 | Selected for [Ion](../features/ion.mdx) |
-| AI provider: OpenAI | external | `https://api.openai.com` on 443 | Selected for [Ion](../features/ion.mdx) |
-| AI provider: Google Gemini | external | `https://generativelanguage.googleapis.com` on 443 | Selected for [Ion](../features/ion.mdx) |
+| DCFC Tracker | external | `https://dcfctracker.com` | A [DCFC Tracker](../features/dcfc.mdx) key is configured |
+| AI provider: Anthropic | external | `https://api.anthropic.com` | Selected for [Ion](../features/ion.mdx) |
+| AI provider: OpenAI | external | `https://api.openai.com` | Selected for [Ion](../features/ion.mdx) |
+| AI provider: Google Gemini | external | `https://generativelanguage.googleapis.com` | Selected for [Ion](../features/ion.mdx) |
+| NHTSA vPIC (VIN decode) | external | `https://vpic.nhtsa.dot.gov` | **Decode VIN with NHTSA** on in Settings ([Vehicle profile](../features/vehicle-profile.mdx)). Sends the VIN |
+| NHTSA recalls | external | `https://api.nhtsa.gov` | **Check recalls** on in Settings. Sends make, model and year only |
+| EIA fuel prices | external | `https://api.eia.gov` | **Fetch average fuel prices from EIA** on, with an EIA key ([Cost savings](../features/fuel-savings.mdx)). At most daily |
+| ECB exchange rates | external | `https://www.ecb.europa.eu` | **Fetch exchange rates from the ECB** on and the currency is not USD. At most daily |
+| Tesla Fleet: MyTeslaMate | external | `https://api.myteslamate.com` | Selected as the [Tesla connection](../features/tesla-connection.mdx) provider (coming soon) |
+| Tesla Fleet: Teslemetry | external | `https://api.teslemetry.com` | Selected as the Tesla connection provider (coming soon) |
+| Tesla Fleet: Tesla direct | external | `https://fleet-api.prd.na.vn.cloud.tesla.com`, `https://fleet-api.prd.eu.vn.cloud.tesla.com` or `https://fleet-api.prd.cn.vn.cloud.tesla.cn`, plus token refresh at `https://fleet-auth.prd.vn.cloud.tesla.com` or `https://auth.tesla.cn` | That region selected as the Tesla connection provider (coming soon) |
+| Cloudflare Access keys | external | `https://<team>.cloudflareaccess.com` | `APERTURE_AUTH=cloudflare_access` |
 | AI provider: Local (Ollama, OpenAI-compatible) | internal | Private addresses on your Docker network | Selected for [Ion](../features/ion.mdx) |
-| Cloudflare Access keys | external | `https://<team>.cloudflareaccess.com` on 443 | `APERTURE_AUTH=cloudflare_access` |
 | Notifications (ntfy, webhook) | internal | Private addresses on your Docker network | A notification URL is saved |
-| TeslaMateApi | internal | Private addresses on your Docker network | Car control is enabled |
+| TeslaMateApi | internal | Private addresses on your Docker network | Car control is compiled in and enabled |
 
 With none of these configured, Aperture makes **no** outbound HTTP calls at all. It only talks to `database` and
 `mosquitto`.
 
-Only the AI provider **selected** in Settings is active. A client for any other provider can't be built, and an
-existing one stops sending as soon as the selection changes. Cloud providers have no configurable base URL.
+- Only the AI provider **selected** in Settings is active. A client for any other provider can't be built, and an
+  existing one stops sending as soon as the selection changes. Cloud providers have no configurable base URL.
+- The same holds for the Tesla Fleet providers: only the one selected is reachable, and none is by default.
+- The NHTSA, EIA and ECB hosts are **blocked until you switch them on**, and blocked again the moment you switch them
+  off.
+- With internet access off ([Ultra Secure Mode](./ultra-secure.mdx)), every external purpose is blocked except the
+  Cloudflare Access keys.
 
 ### External
 
@@ -63,6 +78,7 @@ IPv4-mapped IPv6 addresses are judged by their IPv4 part, so `::ffff:10.0.0.1` c
 |---|---|---|
 | `APERTURE_EGRESS_ALLOW_TAILNET` | `0` | `1` also lets **internal** clients reach Tailscale addresses (`100.64.0.0/10`), e.g. an ntfy server on another tailnet machine. External clients are unaffected |
 | `APERTURE_EGRESS_PROXY` | unset | `http://` or `https://` forward proxy, used only by external clients; internal clients never use a proxy. Never loopback or metadata. See [Hardened topology](./hardened.mdx) |
+| `APERTURE_ULTRA_SECURE` | off | `on` blocks every external purpose (except Cloudflare Access keys) and car control, locked for the life of the process. See [Ultra Secure Mode](./ultra-secure.mdx) |
 
 An invalid value stops Aperture at startup.
 
@@ -71,7 +87,7 @@ An invalid value stops Aperture at startup.
 At startup Aperture logs one line, for example:
 
 ```text
-egress: external=[dcfctracker.com] internal=[notifications] tailnet=off
+egress: internet=on external=[dcfctracker.com] internal=[notifications] ai=none tailnet=off
 ```
 
 The health endpoint reports the same, plus the build's [policy fingerprint](./integrity.mdx):
@@ -90,10 +106,15 @@ curl -s https://aperture.your-tailnet.ts.net/api/v1/health
     "tailnet": false,
     "ai_provider": null,
     "ai_host": null,
+    "internet_access": true,
+    "ultra_secure_locked": false,
     "fingerprint": "<64 hex characters>"
   }
 }
 ```
+
+`internet_access` is `false` while internet access is off, and `ultra_secure_locked` is `true` when
+`APERTURE_ULTRA_SECURE` forces it. See [Ultra Secure Mode](./ultra-secure.mdx).
 
 ## What this does not cover
 

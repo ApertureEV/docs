@@ -1,0 +1,75 @@
+---
+title: "Cost savings vs. petrol"
+description: "What you saved compared with a petrol car, with optional EIA fuel prices and ECB exchange rates."
+---
+
+Aperture compares what your charging cost with what a comparable petrol car would have cost for the same drives. You
+see it in the **What you saved** tiles on the overview (last 30 days), in **Insights → Energy**, in Wrapped and in the
+monthly report. Ion can answer it too, with the `get_cost_savings` tool.
+
+Set it up in **Settings → Insights**.
+
+## The comparison car
+
+By default (**auto**), each Tesla is compared with the larger-engine version of its class. Figures are the median of
+three such models on fueleconomy.gov:
+
+| Tesla | Compared with | MPG | Fuel |
+|---|---|---|---|
+| Model 3 | Midsize sedan (V6) | 24 | Premium |
+| Model S | Large luxury sedan (V8) | 20 | Premium |
+| Model Y | Midsize SUV (V6) | 20 | Regular |
+| Model X | Large SUV (V8) | 16 | Premium |
+| Cybertruck | Full-size pickup (V8) | 19 | Regular |
+
+The class comes from the [vehicle profile](./vehicle-profile.mdx), with TeslaMate's model name as the fallback. Settings
+shows it, for example *Compared with: Midsize SUV (V6) · 20 MPG (auto)*. You can pick another class, or enter your own
+consumption (MPG or L/100 km, following TeslaMate's units). The fuel grade follows the class unless you override it.
+
+## The fuel price
+
+| Source | How it works |
+|---|---|
+| **My price** (default) | A fixed price you enter, per litre or per gallon |
+| **Average price (EIA)** | U.S. weekly retail prices from the Energy Information Administration. **Each drive is priced with the price of its own week** |
+
+For EIA prices:
+
+1. Get a free API key from [eia.gov/opendata](https://www.eia.gov/opendata/register.php).
+2. Turn on **Fetch average fuel prices from EIA (api.eia.gov)**.
+3. Enter the key, or set `APERTURE_EIA_API_KEY` in the environment (it wins over Settings).
+4. Pick the area: U.S. average, PADD 1 to 5, or California.
+
+Prices are fetched at most once a day and history is backfilled to your first drive. They are cached in the `aperture`
+schema. The key is write-only: Settings shows only its last four characters. EIA requires the key in the URL, so
+Aperture strips it from any error message.
+
+## Exchange rates (ECB)
+
+EIA prices and [DCFC Tracker](./dcfc.mdx) prices are in USD. If your app currency is something else, turn on
+**Fetch exchange rates from the ECB (www.ecb.europa.eu)**. Aperture downloads the European Central Bank's daily
+reference rates (sending nothing about you), caches them, and converts each price with the rate for that day.
+
+With ECB rates on, DCFC Tracker's **Auto** mode also works in currencies other than USD; the UI shows
+*converted at ECB rate of …*.
+
+## The maths
+
+```text
+petrol cost per drive = distance ÷ MPG × that week's price
+EV cost               = known charging costs (TeslaMate, geofence schedules, manual, DCFC)
+CO₂ avoided           = petrol CO₂ (8.887 kg per US gallon, 2.31 kg per litre) − grid CO₂ of the energy used
+```
+
+If some sessions in the period have no cost, the savings are marked **Incomplete**. Set the grid carbon intensity in
+**Settings → Insights** (default 400 g CO₂/kWh).
+
+## Network
+
+Both downloads are **off by default**. Each goes only to its one host through the [egress guard](../security/guard.mdx),
+and [Ultra Secure Mode](../security/ultra-secure.mdx) blocks both.
+
+| Switch | Host | Sends |
+|---|---|---|
+| EIA | `api.eia.gov` | Your EIA key and the area. At most once a day |
+| ECB | `www.ecb.europa.eu` | Nothing about you. At most once a day, only when the currency is not USD |

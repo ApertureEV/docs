@@ -3,8 +3,9 @@ title: "Insights"
 description: "Battery health, vampire drain, trips, Wrapped and reports."
 ---
 
-**Insights** is one item in the navigation with five tabs: **Battery · Energy · Trips · Wrapped · Report**. Everything
-is computed from TeslaMate's tables on your own server. No new internet access.
+**Insights** is one item in the navigation with six tabs: **Battery · Vehicle · Energy · Trips · Wrapped · Report**.
+Everything is computed from TeslaMate's tables on your own server. The only internet access is the opt-in fuel price
+and exchange rate download for [cost savings](./fuel-savings.mdx), off by default.
 
 ## Battery health
 
@@ -16,6 +17,14 @@ Shows how much capacity your battery has today compared with when it was new.
   last three months with that baseline.
 - You get a health %, degradation %, capacity and range at 100 %, and a chart of every estimate with the monthly
   median.
+- When the [vehicle profile](./vehicle-profile.mdx) matches your car in the spec table, health and degradation are
+  measured against the car's **nominal capacity when new** instead of the baseline.
+
+## Vehicle
+
+The [vehicle profile](./vehicle-profile.mdx) decoded from the VIN: model, battery and chemistry, chemistry-aware
+charging advice, a DC charging-curve check, rated versus real efficiency, a warranty tracker and, if you switch them
+on, NHTSA recalls.
 
 ## Energy
 
@@ -34,15 +43,8 @@ charged from the wall
  └─ other (short stops, net SoC change, rounding)
 ```
 
-**CO₂ and savings** compares your car with a petrol car, using values you set in **Settings → Insights**:
-
-| Setting | Default |
-|---|---|
-| Grid carbon intensity | 400 g CO₂/kWh |
-| Petrol car consumption | 8 L/100 km |
-| Petrol price | 1.8 per litre (your currency) |
-
-Petrol is counted at 2.31 kg CO₂ per litre.
+**CO₂ and savings** compares your car with a comparable petrol car: by default the larger-engine car of its class,
+priced with your own fuel price or with weekly EIA averages. See [Cost savings vs. petrol](./fuel-savings.mdx).
 
 ## Trips
 

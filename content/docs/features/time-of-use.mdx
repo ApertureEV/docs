@@ -1,0 +1,69 @@
+---
+title: "Time-of-use pricing"
+description: "Rate schedules on geofences: free weekends, free nights, off-peak and per-minute rates."
+---
+
+A geofence can have one flat price, like in TeslaMate, or a **time-of-use schedule**: different rates by day and hour.
+Aperture then prices each kWh at the rate in force when it was added. The same schedule drives
+[smart charging](./smart-charging.mdx).
+
+## Set it up
+
+1. Open **Geofences** and select a geofence.
+2. In **Pricing**, choose **Flat**, **Schedule** or **Always free**.
+3. For **Schedule**, start from a preset and adjust:
+
+| Preset | Rule |
+|---|---|
+| **Free weekends** | Free from Friday 21:00 to Sunday 21:00 |
+| **Free nights** | Free from 21:00 to 07:00 every day |
+| **Always free** | Every session costs 0 |
+| **Off-peak discount** | A lower per-kWh price from 23:00 to 07:00 (half the normal price by default) |
+| **Per-minute** | Billed by time instead of energy |
+
+4. Edit on the 7 × 24 h timeline: drag on a day to add a block, drag a block's edges to resize it (across days). For
+   exact values, open the rule list: days, `HH:MM` times, months, rate type and price, and priority.
+5. Set the **default rate** (when no rule matches), an optional **session fee** and the **time zone**.
+6. Check the summary line, for example *This week: free 48 h, $0.31/kWh otherwise*, then save.
+
+### How rules work
+
+- Times are local wall-clock in the schedule's time zone, and daylight saving time is handled correctly.
+- A rule runs from its start up to (not including) its end. An end before the start wraps across midnight or the week.
+- A rule can be limited to certain months.
+- When rules overlap, the highest priority wins; on a tie, the rule higher in the list wins.
+
+## How sessions are priced
+
+- Each charging sample's energy is spread over its interval, then scaled to TeslaMate's billed energy
+  (`max(energy used, energy added)`).
+- Each kWh is priced at the rate in force when it was added; per-minute rates use the time in each rate. The session
+  fee is added once.
+- **Free Supercharging** still wins: such sessions cost 0.
+- The session detail shows a **Cost by rate** card with the split.
+
+The cost is written to TeslaMate's `charging_processes.cost` with the source **Schedule** (see
+[Where a cost comes from](./charging.mdx#where-a-cost-comes-from)).
+
+### When costs are written
+
+- **Automatically**, every 5 minutes and right after you enable a schedule: finished sessions in that geofence with no
+  cost that ended **after** the schedule was enabled.
+- **Older sessions** only when you run **Recalculate costs** on the geofence. Its dry run shows the per-rate split for
+  each session. Manual costs are kept unless you turn on **Overwrite manual costs**.
+
+## TeslaMate stays consistent
+
+Enabling a schedule records the geofence's flat TeslaMate price and then clears it, so TeslaMate doesn't write a
+conflicting cost. **Disabling or deleting** the schedule restores the flat price. [DCFC Tracker](./dcfc.mdx) skips
+geofences with a schedule.
+
+## Ion
+
+Ion can read schedules (`get_geofence_schedules`) and propose one (`propose_geofence_schedule`). A schedule proposal is
+apply-only and can't be undone, and it is refused if the schedule changed since it was proposed.
+
+## API
+
+`GET/PUT/DELETE /api/v1/geofences/:id/tariff` and `POST /api/v1/tariffs/preview`. See
+<RepoLink path="blob/main/docs/API.md">`docs/API.md`</RepoLink>.

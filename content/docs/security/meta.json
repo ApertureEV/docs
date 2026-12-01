@@ -1,1 +1,1 @@
-{ "title": "Security overview", "defaultOpen": true, "pages": ["egress", "guard", "integrity", "cosign", "hardened", "branch-protection", "secrets"] }
+{ "title": "Security overview", "defaultOpen": true, "pages": ["egress", "ultra-secure", "guard", "integrity", "cosign", "hardened", "branch-protection", "secrets"] }

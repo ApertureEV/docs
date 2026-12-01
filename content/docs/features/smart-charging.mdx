@@ -1,0 +1,72 @@
+---
+title: "Smart charging"
+description: "Plan charging in the free or cheapest hours before you leave, with optional automation."
+---
+
+**Smart charging** is part of the departure planner in **Time to go → Departure**. It plans your charging in the free
+or cheapest hours of the [time-of-use schedule](./time-of-use.mdx) of the geofence the car is parked in, so the car is
+ready by your departure time for the least money.
+
+On its own it is **advisory**: it tells you when to plug in or start charging. With car control enabled, it can also
+start and stop charging for you.
+
+## Turn it on
+
+1. Set up a [departure plan](./dashboard.mdx#the-departure-planner) with a time and a target charge.
+2. Give the geofence where you charge (for example Home) a [time-of-use schedule](./time-of-use.mdx).
+3. In **Time to go → Departure**, switch on **Smart charging**.
+
+You see which schedule is used (*Using the schedule from Home*), a timeline of free, cheap and regular hours with the
+planned charging windows, and the cost, savings and ready-by time. **Charge now instead** shows the cost of charging
+straight away.
+
+## How the plan is made
+
+| Input | Source |
+|---|---|
+| Battery size | The [vehicle profile](./vehicle-profile.mdx) nominal capacity, else TeslaMate's estimate |
+| Charging power | The live charger power, else your last AC session at this geofence, else the **default power** (7.4 kW, 1 to 250) |
+| Target | The departure plan's target, else the car's charge limit, else 80 % |
+
+- Charging slows down near full: full power up to 90 %, then falling to 40 % of it at 100 %.
+- Free hours come first, then the cheapest; ties go to the earliest. The plan may use several separate windows.
+- The cost is the whole session as it will be billed, including the session fee. Savings compare it with charging now,
+  for the same energy.
+- **Not enough time?** A warning shows the charge you will have at departure and the earliest ready time, with advice
+  such as *Start charging at 21:00 Friday*.
+- **Not at a geofence with a schedule?** You get an explanation and no plan.
+
+The plan is recomputed on every request; no internet access is involved.
+
+## Automation (optional)
+
+Automation needs the car-control image **and** `APERTURE_CAR_CONTROL=on`, with `charge_start`, `charge_stop` and
+`set_charge_limit` allowlisted in `APERTURE_CAR_COMMANDS`. See [Car commands](./car-commands.mdx). Without all of that
+the automation switch is not shown at all, and [Ultra Secure Mode](../security/ultra-secure.mdx) always keeps it off.
+
+To use it, switch on **Automatically start/stop charging for this plan** and confirm the dialog. Aperture records who
+confirmed.
+
+What it does:
+
+- Acts only while the car is **plugged in at the plan's geofence**.
+- Inside a window, sets the charge limit to the target (if different) and sends `charge_start`. Outside a window
+  while charging, sends `charge_stop`. A sleeping car gets `wake_up` first, if allowlisted.
+- Re-plans on every live-state change and every minute. Unplugging, leaving the geofence or editing the departure plan
+  resets it.
+- Every command goes through the normal command path (allowlist, rate limit) and appears in the command log with
+  `via: smart_charge`.
+- If the car doesn't follow within 3 minutes, it retries after 1, 2, 4 and 8 minutes. After 5 failures it stops and
+  sends one **Smart charging stopped** [notification](./notifications.mdx).
+
+**Pause automation** is a kill switch, shown on both Time to go tabs while automation is on. It sends nothing more; the
+car keeps doing what it is doing.
+
+## Ion
+
+Ion can read the plan (`get_smart_charge_plan`) and propose changes (`propose_smart_charge_plan`). A proposal is
+apply-only, can't be undone, and **never** turns automation on.
+
+## API
+
+`GET/PUT /api/v1/cars/:id/smart-charge`. See <RepoLink path="blob/main/docs/API.md">`docs/API.md`</RepoLink>.

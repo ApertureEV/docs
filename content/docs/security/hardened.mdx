@@ -70,6 +70,9 @@ Edit `aperture/egress/allowlist.toml` and keep only what you use:
 | `dcfctracker.com` | A DCFC Tracker key is configured |
 | `api.anthropic.com` / `api.openai.com` / `generativelanguage.googleapis.com` | That AI provider is selected for Ion (keep only one) |
 | `your-team.cloudflareaccess.com` (or `*.cloudflareaccess.com`) | `cloudflare_access` mode only |
+| `vpic.nhtsa.dot.gov` / `api.nhtsa.gov` | NHTSA VIN decode / recalls switched on ([Vehicle profile](../features/vehicle-profile.mdx)) |
+| `api.eia.gov` / `www.ecb.europa.eu` | EIA fuel prices / ECB exchange rates switched on ([Cost savings](../features/fuel-savings.mdx)) |
+| `api.myteslamate.com`, `api.teslemetry.com`, or the Tesla `fleet-api…` and `fleet-auth…` hosts | The [Tesla connection](../features/tesla-connection.mdx) provider you select (coming soon; keep only one) |
 
 Entries are exact, lowercase host names. The only wildcard accepted is `*.cloudflareaccess.com`; prefer your exact
 team domain. Every host must also be on Aperture's own allowlist in `egress.rs`: the proxy is a second, independent

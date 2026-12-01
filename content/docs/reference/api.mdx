@@ -35,13 +35,16 @@ curl -s https://aperture.your-tailnet.ts.net/api/v1/cars
 | Health and session | `GET /health`, `GET /auth/me`, `POST /auth/login`, `POST /auth/logout` |
 | Settings | `GET/PUT /settings`, `GET /map/config` |
 | Cars and live state | `GET /cars`, `GET /cars/:id/state`, `GET /cars/:id/summary`, `GET /stream` (Server-Sent Events) |
-| Departure planner | `GET/PUT /cars/:id/departure` |
+| Departure planner | `GET/PUT /cars/:id/departure`, `GET/PUT /cars/:id/smart-charge` ([Smart charging](../features/smart-charging.mdx)) |
 | Drives | `GET /cars/:id/drives`, `GET /cars/:id/drives/stats`, `GET /drives/:id` |
 | Charges | `GET /cars/:id/charges`, `GET /cars/:id/charges/stats`, `GET/PATCH /charges/:id` |
 | Heat map | `GET /cars/:id/heatmap` |
 | Geofences | `GET/POST /geofences`, `PUT/DELETE /geofences/:id`, `POST /geofences/impact`, `POST /geofences/:id/recalculate-costs` |
+| [Time-of-use pricing](../features/time-of-use.mdx) | `GET/PUT/DELETE /geofences/:id/tariff`, `POST /tariffs/preview` |
 | DCFC Tracker | `GET/PUT /integrations/dcfc`, `POST /integrations/dcfc/test`, `GET /integrations/dcfc/status`, `POST /integrations/dcfc/sync`, `/charges/:id/price-suggestion[/accept\|/reject\|/undo]` |
 | Insights | `/insights/settings`, `/cars/:id/insights/{battery,vampire,energy,savings,recap}`, `/cars/:id/trips`, `/trips/:id` |
+| [Fuel prices](../features/fuel-savings.mdx) | `GET/PUT /insights/fuel`, `POST /insights/fuel/sync` |
+| [Vehicle profile](../features/vehicle-profile.mdx) | `GET/PUT /cars/:id/vehicle`, `GET /cars/:id/vehicle/recalls`, `GET/PUT /vehicle/settings` |
 | Notifications | `GET/PUT /integrations/notifications`, `POST /integrations/notifications/test` |
 | Car commands | `POST /cars/:id/commands/:command`, `GET /commands/log`. Registered only when car control is enabled |
 | [Ion](../features/ion.mdx) | `/ai/settings`, `/ai/chat` (SSE), `/ai/conversations`, `/ai/proposals[/:id/apply\|dismiss\|undo]`, `/ai/audit`, `/ai/mcp/clients` |

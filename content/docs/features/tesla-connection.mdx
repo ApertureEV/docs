@@ -1,0 +1,34 @@
+---
+title: "Tesla connection"
+description: "Aperture's optional own Fleet API connection, for billed Supercharger sessions and FSD miles."
+---
+
+<ComingSoon>
+Only the network rules are merged so far (main <RepoLink path="pull/20">#20</RepoLink>). The feature itself, its
+settings and the screens are still in review, so names and defaults may change before release.
+</ComingSoon>
+
+TeslaMate logs your drives and charges; Aperture reads them (see [How the pieces fit](../getting-started/how-it-fits.mdx)).
+A few things never reach TeslaMate's database, so Aperture will be able to connect to a Tesla Fleet API provider
+**itself**, for extras only:
+
+- **Billed Supercharger sessions**: what Tesla actually charged, to fill in Supercharger costs.
+- **FSD miles**: only through **Teslemetry**.
+
+This is separate from the API provider TeslaMate uses, and it is **off by default**. Keep TeslaMate on the free Owner
+API either way.
+
+## Providers and hosts
+
+Only the **one** provider you select can be reached. Every other provider's host is refused by the
+[egress guard](../security/guard.mdx), and [Ultra Secure Mode](../security/ultra-secure.mdx) blocks them all.
+
+| Provider | May reach | Cost |
+|---|---|---|
+| MyTeslaMate | `api.myteslamate.com` | [Pay as you go](https://www.myteslamate.com/pricing) |
+| Teslemetry | `api.teslemetry.com` (REST and streaming) | [Paid](https://teslemetry.com/pricing) |
+| Tesla direct, North America | `fleet-api.prd.na.vn.cloud.tesla.com`, plus `fleet-auth.prd.vn.cloud.tesla.com` for token refresh | Tesla's developer pricing |
+| Tesla direct, Europe | `fleet-api.prd.eu.vn.cloud.tesla.com`, plus `fleet-auth.prd.vn.cloud.tesla.com` | Tesla's developer pricing |
+| Tesla direct, China | `fleet-api.prd.cn.vn.cloud.tesla.cn`, plus `auth.tesla.cn` | Tesla's developer pricing |
+
+MyTeslaMate's streaming host is deliberately **not** allowed: Aperture does not use it.

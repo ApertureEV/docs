@@ -55,8 +55,10 @@ Also in Settings:
 - **Sync now:** look up new sessions immediately instead of waiting for the next run.
 
 <Callout type="warning">
-DCFC Tracker prices are in **USD**. Auto mode is available only when your app currency is USD. With another
-currency, prices are shown as hints only.
+DCFC Tracker prices are in **USD**. Auto mode is available when your app currency is USD, or when
+[ECB exchange rates](./fuel-savings.mdx#exchange-rates-ecb) are switched on: the price is then converted with the ECB
+rate of the session day and shown as *converted at ECB rate of …*. Otherwise prices in other currencies are hints only.
+DCFC Tracker skips geofences with a [time-of-use schedule](./time-of-use.mdx).
 </Callout>
 
 ## How a price is found

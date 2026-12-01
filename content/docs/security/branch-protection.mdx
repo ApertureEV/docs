@@ -11,7 +11,7 @@ merge can't change what runs next to your car's data.
 | Rule | Why |
 |---|---|
 | Require a pull request before merging | No direct pushes, even from you |
-| Require status checks: `secret-scan` and the build/test workflow | Leaked keys and broken builds never reach `main` |
+| Require status checks: `gitleaks`, `egress-integrity`, and the `ci` workflow's `backend (default)`, `backend (car-control)` and `web` | Leaked keys, an unreviewed network policy and broken builds never reach `main` |
 | Require branches to be up to date | Checks run against what will actually merge |
 | Require signed commits | Every commit is tied to a key you control |
 | Require linear history | Easy to audit and to revert |
@@ -25,7 +25,7 @@ gh api -X PUT repos/<YOUR_USER>/<YOUR_FORK>/branches/main/protection \
   -H "Accept: application/vnd.github+json" \
   --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "contexts": ["gitleaks", "egress-integrity"] },
+  "required_status_checks": { "strict": true, "contexts": ["gitleaks", "egress-integrity", "backend (default)", "backend (car-control)", "web"] },
   "enforce_admins": true,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null,
@@ -80,3 +80,11 @@ git config core.hooksPath .githooks
 ```
 
 Never commit with `--no-verify`.
+
+## What CI checks
+
+The `ci` workflow runs on every pull request:
+
+- **backend**, twice (the default read-only build and `car-control`): `cargo clippy -D warnings` and `cargo test`,
+  including integration tests against a throwaway Postgres.
+- **web**: typecheck, lint, unit tests, `pnpm build` (with the offline and CSP check) and `pnpm build:demo`.

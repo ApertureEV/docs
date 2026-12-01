@@ -5,21 +5,31 @@ description: "A modern, self-hosted UI for TeslaMate."
 
 **A modern, self-hosted UI for [TeslaMate](https://github.com/teslamate-org/teslamate).**
 
+<Callout type="info" title="Try it in your browser">
+The <DemoLink>live demo</DemoLink> runs the whole app on sample data (a car called "Demo" around San Francisco). It
+needs no install and no account, and nothing leaves your browser.
+</Callout>
+
 Aperture sits next to your existing TeslaMate stack and turns its data into a fast, calm dashboard you can open on
 your phone or desktop. It is one small container, it runs fully offline, and it is read-only by default.
 
 - **Live dashboard** with state of charge, range, charging, climate, locks, tyre pressures and location.
 - **Time to go:** when the charge will finish, and your ETA and arrival charge while navigating.
-- **Charging costs**, per session, location and month, with a geofence editor and cost recalculation.
+- **Charging costs**, per session, location and month, with a geofence editor, **time-of-use schedules** (free
+  weekends, free nights, off-peak) and cost recalculation.
+- **Smart charging:** plan the charge in the free or cheapest hours before you leave, optionally automated.
+- **Vehicle profile** from the VIN, and **cost savings vs. petrol** with optional EIA fuel prices.
 - **Drive statistics** and an **energy heat map** of where your car uses the most energy.
 - **Insights:** battery health, vampire drain, trips, a monthly report and a yearly Wrapped.
 - **Notifications** through your own ntfy server, and optional **car commands** behind a hard kill switch.
 - **Private by design:** no host ports, no CDN, no telemetry, and a written egress policy that Docker can enforce.
-  You reach it over Tailscale, Pangolin or Cloudflare Access.
+  **Ultra Secure Mode** switches off all internet access and car control. You reach it over Tailscale, Pangolin or
+  Cloudflare Access.
 
 ## Start here
 
 <Cards>
+  <Card title="How the pieces fit" href="/getting-started/how-it-fits">Tesla, the API provider, TeslaMate and Aperture.</Card>
   <Card title="Initial setup" href="/getting-started/setup">Add Aperture next to TeslaMate in about ten minutes.</Card>
   <Card title="The Docker network" href="/network">TeslaMate, Aperture, ntfy, TeslaMateApi and the egress proxy in one file.</Card>
   <Card title="Remote access" href="/access">Tailscale, Pangolin or Cloudflare Tunnel + Access.</Card>
@@ -31,7 +41,7 @@ your phone or desktop. It is one small container, it runs fully offline, and it 
 | Section | Read it when |
 |---|---|
 | [Overview](./overview/what-is-aperture.mdx) | You want to know what Aperture is and how it is built. |
-| [Getting started](./getting-started/prerequisites.mdx) | You are installing Aperture next to TeslaMate. |
+| [Getting started](./getting-started/how-it-fits.mdx) | You are installing Aperture next to TeslaMate. |
 | [The Docker network](./network/index.mdx) | You want the full picture: TeslaMate, Aperture, ntfy, TeslaMateApi and an egress proxy in one file. |
 | [Remote access](./access/index.mdx) | You are choosing how to reach Aperture from outside your home. |
 | [Security and lockdown](./security/index.mdx) | You want to know exactly what Aperture may contact, and how to prove it. |
@@ -45,5 +55,6 @@ repository. Names and defaults on those pages may still change before release.
 
 ## Links
 
+- Live demo: <DemoLink>try Aperture on sample data</DemoLink>
 - Source code: <RepoLink path="">Aperture on GitHub</RepoLink>
 - API contract: <RepoLink path="blob/main/docs/API.md">`docs/API.md`</RepoLink>

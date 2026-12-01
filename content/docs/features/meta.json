@@ -1,1 +1,1 @@
-{ "title": "Features", "pages": ["dashboard", "drives-heatmap", "charging", "dcfc", "insights", "notifications", "car-commands", "ion", "mcp", "claude-skill"] }
+{ "title": "Features", "pages": ["dashboard", "smart-charging", "drives-heatmap", "charging", "time-of-use", "dcfc", "insights", "vehicle-profile", "fuel-savings", "notifications", "car-commands", "tesla-connection", "ion", "mcp", "claude-skill"] }

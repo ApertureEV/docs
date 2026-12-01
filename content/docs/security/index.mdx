@@ -9,6 +9,7 @@ it.
 | Page | Answers |
 |---|---|
 | [Egress policy](./egress.mdx) | Which hosts may Aperture contact, and when? |
+| [Ultra Secure Mode](./ultra-secure.mdx) | How do I switch off all internet access and car control, for good? |
 | [The in-app guard](./guard.mdx) | How is that policy enforced in code? |
 | [Integrity lock and fingerprint](./integrity.mdx) | Is my instance running the configuration I think it is? |
 | [Verifying signed images](./cosign.mdx) | Is this image really built from the public source? |
@@ -20,7 +21,8 @@ it.
 
 - No host ports. Reachable only through your chosen edge.
 - `default-src 'self'` CSP. The browser talks to Aperture only.
-- No outbound connections unless you configure a feature that needs one.
+- No outbound connections unless you configure a feature that needs one, and none at all in
+  [Ultra Secure Mode](./ultra-secure.mdx).
 - Database role without access to Tesla tokens, and write access only to geofences and charge costs.
 - No car-command code in the default image.
 - A pinned egress policy: `security/egress.lock`, checked in CI, with a fingerprint you can read from `/api/v1/health`.

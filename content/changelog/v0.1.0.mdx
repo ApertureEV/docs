@@ -10,6 +10,18 @@ Everything merged into `main` so far, before the first tagged release. Grouped b
 
 ### Features
 
+- **Smart charge scheduling**: plans charging in the free or cheapest windows of the geofence's time-of-use
+  schedule before your departure, with optional start/stop automation when car control is enabled.
+  See [Smart charging](/features/smart-charging/). (<RepoLink path="pull/18">#18</RepoLink>)
+- **Time-of-use pricing** on geofences: schedules with presets (free weekends, free nights, always free, off-peak,
+  per-minute), a weekly timeline editor, exact per-rate session costing and a **Cost by rate** card.
+  See [Time-of-use pricing](/features/time-of-use/). (<RepoLink path="pull/17">#17</RepoLink>)
+- **Cost savings vs. petrol**: comparison classes per Tesla model, weekly EIA fuel prices and ECB exchange rates (both
+  opt-in), and DCFC Tracker Auto mode in non-USD currencies. See [Cost savings](/features/fuel-savings/).
+  (<RepoLink path="pull/16">#16</RepoLink>)
+- **Vehicle profile from the VIN**: offline decoder and spec table, battery health against nominal capacity,
+  chemistry-aware advice, warranty tracker, and opt-in NHTSA VIN decode and recalls. The VIN is never returned in
+  full. See [Vehicle profile](/features/vehicle-profile/). (<RepoLink path="pull/15">#15</RepoLink>)
 - **Ion assistant**: an AI assistant inside Aperture with multi-provider support, an MCP server and a Claude
   skill. See [Ion](/features/ion/), [MCP server](/features/mcp/) and [Claude skill](/features/claude-skill/).
   (<RepoLink path="pull/9">#9</RepoLink>)
@@ -21,6 +33,11 @@ Everything merged into `main` so far, before the first tagged release. Grouped b
 - **Car commands** through TeslaMateApi, behind a hard kill switch that is **off by default**.
   See [Car commands](/features/car-commands/). (<RepoLink path="pull/5">#5</RepoLink>)
 
+### Live demo
+
+- **Live demo on GitHub Pages**: the whole app on sample data, running in your browser with no backend.
+  <DemoLink>Open the demo</DemoLink>. (<RepoLink path="pull/13">#13</RepoLink>)
+
 ### Remote access
 
 - **Pangolin, or Cloudflare Tunnel + Access with SSO**, as alternatives to Tailscale.
@@ -28,6 +45,16 @@ Everything merged into `main` so far, before the first tagged release. Grouped b
 
 ### Security
 
+- **Ultra Secure Mode** (`APERTURE_ULTRA_SECURE=on`): no internet access (except Cloudflare Access keys) and no car
+  control, locked for the life of the process; reported in `/api/v1/health`.
+  See [Ultra Secure Mode](/security/ultra-secure/). (<RepoLink path="pull/14">#14</RepoLink>)
+- **Opt-in Tesla Fleet hosts** in the egress allowlist (MyTeslaMate, Teslemetry, Tesla direct), for the upcoming
+  [Tesla connection](/features/tesla-connection/). Only the selected provider is reachable, none by default.
+  (<RepoLink path="pull/20">#20</RepoLink>)
+- **Opt-in public data hosts**: NHTSA, EIA and ECB, each blocked until switched on in Settings.
+  See [Egress policy](/security/egress/). (<RepoLink path="pull/12">#12</RepoLink>)
+- **Complete egress status**: `/api/v1/health` and the startup line list every active internal purpose
+  (`notifications`, `teslamate_api`, `ai_local`). (<RepoLink path="pull/10">#10</RepoLink>)
 - **Egress guard**: the outbound network policy is enforced in code. See [Egress guard](/security/guard/).
   (<RepoLink path="pull/4">#4</RepoLink>)
 - **aperture-egress**: an allowlist-only egress proxy and a hardened Docker topology.
@@ -35,6 +62,15 @@ Everything merged into `main` so far, before the first tagged release. Grouped b
 
 ### Releases and CI
 
+- **Full CI** on every pull request: backend clippy and tests (default and `car-control` builds, with a throwaway
+  Postgres) and the web typecheck, lint, tests, build and demo build. (<RepoLink path="pull/19">#19</RepoLink>)
 - **Signed multi-arch images** are published to GHCR on release. See [Cosign](/security/cosign/).
   (<RepoLink path="pull/7">#7</RepoLink>)
 - **gitleaks** runs as a pinned CLI in CI. (<RepoLink path="pull/8">#8</RepoLink>)
+
+### Brand and polish
+
+- **Ion brand assets**: the mark, lockups, favicon and social image in `brand/`. The app UI stays logo-free.
+  (<RepoLink path="pull/11">#11</RepoLink>)
+- **Phone layout fixes**: no horizontal overflow at 390 px on the dashboard and Wrapped.
+  (<RepoLink path="pull/10">#10</RepoLink>)
