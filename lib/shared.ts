@@ -3,7 +3,7 @@ import { site } from '@/site.config.mjs';
 export { site, githubUrl, mainRepoUrl, docsRepoUrl, pagesUrl, withBase } from '@/site.config.mjs';
 
 export const appName = site.name;
-export const docsRoute = '/docs';
+export const docsRoute = '/';
 
 export const gitConfig = {
   user: site.owner,

@@ -15,7 +15,7 @@ Search is static (Orama) and runs in the browser.
 |---|---|
 | `content/docs/` | The pages, in MDX. Order and sections come from each folder's `meta.json` |
 | `site.config.mjs` | **The one place** for the GitHub owner, repo names and `basePath`. Moving to an organization or a custom domain is a one-line change here |
-| `components/mdx.tsx` | MDX components: `Callout`, `Steps`, `Tabs`, `ComingSoon`, `RepoLink`, `RepoCode` |
+| `components/mdx.tsx` | MDX components: `Callout`, `Steps`, `Tabs`, `ComingSoon`, `RepoLink` |
 | `app/global.css` | Theme: light first, pure white / pure black, `#0071E3` accent, system fonts |
 | `scripts/check-links.mjs` | Fails CI if any internal link or `#anchor` is broken |
 
@@ -23,7 +23,7 @@ Search is static (Orama) and runs in the browser.
 
 ```sh
 pnpm install
-pnpm dev                 # http://localhost:3000/docs/docs
+pnpm dev                 # http://localhost:3000/docs/
 pnpm build               # static site in ./out
 pnpm check:links         # after a build
 ```
@@ -32,6 +32,8 @@ pnpm check:links         # after a build
 
 - Link to other pages with relative file paths: `[Backups](./backups.mdx#restore)`.
 - Link into the main repo with `<RepoLink path="blob/main/docs/API.md">API.md</RepoLink>`, never a hard-coded URL.
+- In code blocks and inline code, write `__MAIN_REPO__` (owner/repo), `__OWNER__` or `__GHCR__` (ghcr.io namespace);
+  `lib/remark-site.mjs` fills them in from `site.config.mjs` at build time.
 - Features that are not released yet start with `<ComingSoon>…</ComingSoon>`.
 - Callouts: `<Callout type="warn">…</Callout>` (`info`, `idea`, `warn`, `warning`, `error`).
 - Diagrams are ASCII in `text` code blocks, so the site needs nothing at runtime.
