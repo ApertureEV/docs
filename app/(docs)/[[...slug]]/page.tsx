@@ -9,7 +9,7 @@ import {
 } from 'fumadocs-ui/layouts/notebook/page';
 import { notFound } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'iconoir-react';
 import { findNeighbour } from 'fumadocs-core/page-tree';
 import { getMDXComponents } from '@/components/mdx';
 import { HomeIntro } from '@/components/home-intro';
