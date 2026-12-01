@@ -45,4 +45,4 @@ regex = '''postgres(ql)?://[^:/\s]+:[^@\s]{4,}@'''
 regexes = ['''://[^:/\s]+:(aperture_test|password|changeme|\$\{?[A-Z_]+\}?)@''']
 
 [allowlist]
-paths = ['''(^|/)(target|node_modules|dist|book)/''', '''(^|/)pnpm-lock\.yaml$''', '''(^|/)Cargo\.lock$''']
+paths = ['''(^|/)(target|node_modules|dist|book|out|\.next|\.source)/''', '''(^|/)pnpm-lock\.yaml$''', '''(^|/)Cargo\.lock$''']
