@@ -1,0 +1,98 @@
+---
+title: "MCP server"
+description: "Use Aperture's tools from Claude Desktop, Claude Code and other MCP clients."
+---
+
+Aperture includes a [Model Context Protocol](https://modelcontextprotocol.io) server at `/mcp`. It exposes the same
+read and proposal tools as [Ion](./ion.mdx), so an MCP client such as Claude Desktop or Claude Code can answer
+questions about your car and propose fixes. Write tools still **only create proposals**; you apply them in Aperture.
+
+- Transport: Streamable HTTP (stateless, JSON responses) at `https://<your-aperture-host>/mcp`.
+- **Inbound only.** The MCP server makes no outbound calls and needs no AI provider or key. Your data goes to whichever
+  model your MCP client uses.
+- **Off by default.** While it is off, `/mcp` answers 404 `mcp_disabled`.
+
+## Turn it on and create a token
+
+<Steps>
+<Step>
+
+### Turn on the server
+
+Open **Settings → MCP clients** and switch on **MCP server**.
+
+</Step>
+<Step>
+
+### Create a client token
+
+Enter a client name (1–60 characters, for example `Claude Code on laptop`) and press **Create token**. Copy the token
+now. It looks like `apmcp_<id>_<secret>` and is shown **once**: Aperture stores only an argon2 hash.
+
+</Step>
+<Step>
+
+### Keep it secret
+
+Store the token like a password. Don't put it in shared files, dotfiles repositories or screenshots.
+
+</Step>
+</Steps>
+
+The list shows each client's token prefix and when it was last used. **Revoke** a client at any time and its token stops
+working. Revoked clients stay in the list for the audit trail.
+
+## Connect over Tailscale
+
+Tailscale is the simplest path for MCP: the client runs on a device in your tailnet and reaches Aperture at the name
+`tailscale serve` gives it. In the examples, replace `aperture.your-tailnet.ts.net` with your Aperture host and
+`<APERTURE_MCP_TOKEN>` with the token you created.
+
+### Claude Code
+
+```sh
+claude mcp add --transport http aperture https://aperture.your-tailnet.ts.net/mcp \
+  --header "Authorization: Bearer <APERTURE_MCP_TOKEN>"
+```
+
+Run `claude mcp list` to check that `aperture` connects.
+
+### Claude Desktop
+
+Add the server under **Settings → Connectors**, or edit `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "aperture": {
+      "type": "http",
+      "url": "https://aperture.your-tailnet.ts.net/mcp",
+      "headers": { "Authorization": "Bearer <APERTURE_MCP_TOKEN>" }
+    }
+  }
+}
+```
+
+Restart Claude Desktop after editing the file. Your computer must be on the tailnet.
+
+## Access rules
+
+1. **Your normal access layer applies first.** Over Tailscale, the request must come through `tailscale serve` from a
+   tailnet device. Behind Cloudflare Access, Pangolin or another SSO proxy, the client must also pass the proxy's
+   sign-in, which most MCP clients can't do. In `password` mode the bearer token stands in for the session cookie, on
+   `/mcp` only.
+2. **Then the bearer token.** A missing, unknown or revoked token gets 401.
+3. **No browsers.** Requests that carry a browser `Origin` header are refused, so a web page can't call `/mcp` with
+   your session. That is also why `/mcp` needs no CSRF header.
+
+MCP clients **can't apply** proposals. A proposal made over MCP appears in Aperture labelled `MCP: <client name>`, and
+only you can press **Apply**. Ion's [location privacy](./ion.mdx#privacy) setting applies to MCP tool results too.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| 404 `mcp_disabled` | Switch on **MCP server** in Settings → MCP clients |
+| 401 | Wrong, revoked or missing token. Check the `Authorization: Bearer` header |
+| 403 or a sign-in page | Your access layer blocked the client. Use Tailscale, or allow the client through your proxy |
+| Can't connect | The device is not on the tailnet, or the host name is wrong |

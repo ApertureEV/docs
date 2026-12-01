@@ -1,0 +1,58 @@
+---
+title: "Claude skill"
+description: "Teach Claude Aperture's workflows on top of the MCP server."
+---
+
+The main repository ships a Claude skill in
+<RepoLink path="tree/main/integrations/claude-skill/aperture">`integrations/claude-skill/aperture/`</RepoLink>
+(`SKILL.md` plus a README). It works on top of the [MCP server](./mcp.mdx): the server gives Claude the tools, and the
+skill tells Claude which tool answers which question and how to behave with your data.
+
+## What it teaches
+
+**Ground rules**
+
+- **Never claim a change was made.** After a `propose_*` tool or `accept_dcfc_suggestion`, Claude says the change is
+  waiting for your approval in Aperture, because the tool result is `pending_user_approval`.
+- Use tools for every number. Tool results are metric; Claude converts to your units when it answers.
+- Pass explicit dates for "last month" or "this year".
+- Accept rounded locations as a privacy setting, and never ask for precise ones.
+- Prefer a few filtered calls over listing everything.
+- If `propose_car_command` is not in the tool list, car control is off; Claude says so and suggests no workaround.
+
+**Workflows**
+
+| Workflow | Tools it uses |
+|---|---|
+| Monthly cost review | `get_charge_stats` or `compare_periods`, then `search_charges` sorted by most expensive |
+| Find and fix unpriced sessions | `search_charges` (`uncosted_only`), `list_dcfc_suggestions`, `accept_dcfc_suggestion`, `propose_geofence`, `propose_charge_cost` |
+| Geofence hygiene | `list_geofences`, `search_charges` / `search_drives` by place, `propose_geofence` |
+| Efficiency deep-dive | `get_drive_stats`, `search_drives` (least efficient), `explain_drive_efficiency`, `get_heatmap_summary`, `propose_departure_plan` |
+
+Claude never invents prices: if it doesn't know your rate, it asks.
+
+## Install it
+
+Set up the [MCP server](./mcp.mdx) first. Then:
+
+### Claude Code
+
+Copy the folder into your skills directory:
+
+```sh
+git clone https://github.com/__MAIN_REPO__.git
+mkdir -p ~/.claude/skills
+cp -R aperture/integrations/claude-skill/aperture ~/.claude/skills/
+```
+
+Claude Code picks it up in new sessions. Ask, for example, *"Review my charging costs for last month"*.
+
+### Claude Desktop
+
+Zip the `aperture` folder (with `SKILL.md` at its top level) and upload it as a skill in Claude Desktop's settings.
+
+## Privacy
+
+Through MCP, your data goes to whichever model your Claude client uses. Aperture's **Share precise locations**
+setting (Settings → Ion) applies here too: by default coordinates are rounded to about 1 km, addresses are reduced to
+the city, and VINs and drive paths are never returned.
