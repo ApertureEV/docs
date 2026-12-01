@@ -11,6 +11,10 @@ regex = '''(?i)(access|refresh|tesla|bearer)[_-]?token["'\s:=]+[A-Za-z0-9._\-]{4
 id = "tailnet-hostname"
 description = "Real tailnet hostname (use <tailnet> placeholders)"
 regex = '''[a-z0-9-]+\.(tail[0-9a-f]{4,}|[a-z0-9-]+-[a-z0-9-]+)\.ts\.net'''
+[rules.allowlist]
+# The documented placeholder tailnet only; any other tailnet name is still flagged.
+regexTarget = "match"
+regexes = ['''^[a-z0-9-]+\.your-tailnet\.ts\.net$''']
 
 [[rules]]
 id = "tailscale-authkey"
