@@ -2,14 +2,15 @@
 @import 'fumadocs-ui/css/neutral.css';
 @import 'fumadocs-ui/css/preset.css';
 
-/* Aperture v3 look: light first, pure white / pure black, #0071E3 accent, system fonts. */
+/* Aperture look, after animate-ui's docs: light first, pure white / pure black, #0071E3 accent, system fonts. */
 @theme {
-  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
-    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
-  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter Variable', 'Segoe UI', Roboto, 'Helvetica Neue',
+    Arial, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas,
+    monospace;
 
   --color-fd-background: #ffffff;
-  --color-fd-foreground: #1d1d1f;
+  --color-fd-foreground: #000000;
   --color-fd-muted: #f5f5f7;
   --color-fd-muted-foreground: #6e6e73;
   --color-fd-popover: #ffffff;
@@ -73,4 +74,392 @@ html > body[data-scroll-locked] {
 /* ASCII diagrams: never wrap. */
 .prose pre code {
   white-space: pre;
+}
+
+/* ------------------------------------------------------------------ brand + header */
+#nd-subnav [data-header-body] {
+  height: 3.5rem;
+}
+.ap-navlogo {
+  display: inline-flex;
+  align-items: center;
+  color: var(--color-fd-foreground);
+  transition: opacity 0.2s ease;
+}
+.ap-navlinks {
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+  margin-inline-start: 2rem;
+  font-size: 0.875rem;
+}
+.ap-navlinks a {
+  color: var(--color-fd-muted-foreground);
+  transition: color 0.15s ease;
+}
+.ap-navlinks a:hover {
+  color: var(--color-fd-foreground);
+}
+
+/* Home-page intro: lockup draws in the centre, then flies into the nav (components/home-intro.tsx). */
+.ap-intro {
+  position: fixed;
+  inset: 0;
+  /* #nd-page caps its children's width; the overlay must cover the whole viewport. */
+  max-width: none !important;
+  width: auto;
+  margin: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  background: var(--color-fd-background);
+  color: var(--color-fd-foreground);
+  cursor: pointer;
+  /* Fallback without JS: fade out by itself. */
+  animation: ap-intro-out 0.5s ease 2.4s forwards;
+}
+.ap-intro-logo {
+  width: min(420px, 72vw);
+  height: auto;
+  transform-origin: center;
+}
+.ap-intro .ap-arc {
+  stroke-dasharray: 1 1;
+  animation: ap-arc 1.1s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.ap-intro .ap-particle {
+  transform-origin: 32px 32px;
+  animation: ap-spin 1.1s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+.ap-intro .ap-orb {
+  transform-origin: 32px 32px;
+  animation: ap-pop 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.75s both;
+}
+.ap-intro .ap-word {
+  animation: ap-fade 0.6s ease 0.35s both;
+}
+body:has(.ap-intro[data-active]) .ap-navlogo {
+  opacity: 0;
+}
+@keyframes ap-arc {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes ap-spin {
+  from { transform: rotate(-300deg); }
+  to { transform: none; }
+}
+@keyframes ap-pop {
+  from { transform: scale(0); }
+  to { transform: none; }
+}
+@keyframes ap-fade {
+  from { opacity: 0; filter: blur(4px); }
+  to { opacity: 1; filter: none; }
+}
+@keyframes ap-intro-out {
+  to { opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ap-intro { display: none; }
+  body:has(.ap-intro[data-active]) .ap-navlogo { opacity: 1; }
+}
+
+/* ------------------------------------------------------------------ sidebar */
+#nd-sidebar {
+  font-size: 0.875rem;
+}
+#nd-sidebar p {
+  /* section separators */
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--color-fd-muted-foreground);
+  margin-top: 1.25rem;
+}
+#nd-sidebar a[data-active] {
+  border-radius: 0;
+  background: transparent;
+}
+#nd-sidebar a[data-active='true'] {
+  color: var(--color-fd-foreground);
+  font-weight: 500;
+  box-shadow: inset 2px 0 0 var(--color-fd-foreground);
+}
+#nd-sidebar a[data-active='false']:hover {
+  background: transparent;
+  color: var(--color-fd-foreground);
+}
+
+/* ------------------------------------------------------------------ page header */
+.ap-page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.ap-page-head h1 {
+  font-size: 1.75rem;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.ap-lead {
+  font-size: 1.125rem;
+  line-height: 1.6;
+  margin-bottom: 0.5rem;
+}
+.ap-page-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.ap-split {
+  display: flex;
+  align-items: stretch;
+  border-radius: 0.625rem;
+  background: var(--color-fd-secondary);
+  overflow: hidden;
+}
+.ap-split > button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  height: 2rem;
+  font-size: 0.8125rem;
+}
+.ap-split > button + button {
+  border-inline-start: 1px solid var(--color-fd-border);
+}
+.ap-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.625rem;
+  background: var(--color-fd-secondary);
+  color: var(--color-fd-foreground);
+  transition: background 0.15s ease;
+}
+.ap-icon-btn svg {
+  width: 1rem;
+  height: 1rem;
+}
+.ap-icon-btn:hover {
+  background: var(--color-fd-accent);
+}
+.ap-icon-btn[aria-disabled] {
+  opacity: 0.4;
+}
+@media (max-width: 640px) {
+  .ap-page-head { flex-direction: column; }
+}
+
+/* ------------------------------------------------------------------ TOC */
+#nd-toc a {
+  font-size: 0.875rem;
+  transition: color 0.15s ease;
+}
+#nd-toc a[data-active='true'] {
+  color: var(--color-fd-foreground);
+}
+
+/* ------------------------------------------------------------------ code blocks */
+.prose figure.shiki,
+.prose .fd-codeblock,
+figure[data-rehype-pretty-code-figure],
+.prose figure:has(> div > pre) {
+  border-radius: 0.875rem;
+  border: 1px solid var(--color-fd-border);
+  background: var(--color-fd-muted);
+  padding: 4px;
+  box-shadow: none;
+}
+.prose figure:has(> div > pre) > div {
+  border-radius: 0.625rem;
+  background: var(--color-fd-background);
+}
+.prose pre {
+  font-size: 0.8125rem;
+  line-height: 1.65;
+}
+.prose :not(pre) > code {
+  border-radius: 0.375rem;
+  border: 1px solid var(--color-fd-border);
+  background: var(--color-fd-muted);
+  padding: 0.1em 0.35em;
+  font-size: 0.85em;
+}
+
+/* ------------------------------------------------------------------ callouts */
+.prose [role='note'],
+.prose .fd-callout,
+.prose div:has(> [data-callout-icon]) {
+  border-radius: 0.875rem;
+}
+
+/* ------------------------------------------------------------------ cards */
+.prose a[data-card='true'] {
+  border-radius: 0.875rem;
+  background: var(--color-fd-background);
+  border: 1px solid var(--color-fd-border);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+.prose a[data-card='true']:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--color-fd-foreground) 25%, transparent);
+  background: var(--color-fd-background);
+}
+
+/* ------------------------------------------------------------------ changelog timeline */
+.ap-timeline {
+  list-style: none;
+  margin: 1.5rem 0 0;
+  padding: 0;
+}
+.ap-release {
+  display: grid;
+  grid-template-columns: 7rem 1.5rem minmax(0, 1fr);
+  gap: 0 1.25rem;
+}
+.ap-release-date {
+  position: relative;
+}
+.ap-release-date time {
+  position: sticky;
+  top: 5rem;
+  display: block;
+  padding-top: 0.25rem;
+  font-size: 0.875rem;
+  color: var(--color-fd-muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.ap-release-rail {
+  position: relative;
+  display: flex;
+  justify-content: center;
+}
+.ap-release-rail::before {
+  content: '';
+  position: absolute;
+  top: 0.6rem;
+  bottom: 0;
+  width: 1px;
+  background: var(--color-fd-border);
+}
+.ap-release:last-child .ap-release-rail::before {
+  bottom: 2rem;
+}
+.ap-release-dot {
+  position: sticky;
+  top: 5.35rem;
+  margin-top: 0.4rem;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--color-fd-muted-foreground);
+  box-shadow: 0 0 0 4px var(--color-fd-background);
+}
+.ap-release[data-latest] .ap-release-dot {
+  width: 13px;
+  height: 13px;
+  margin-top: 0.25rem;
+  background: var(--color-fd-background);
+  border: 2px solid var(--color-fd-primary);
+  box-shadow: inset 0 0 0 2px var(--color-fd-background), inset 0 0 0 6px var(--color-fd-primary),
+    0 0 0 4px var(--color-fd-background);
+}
+.ap-release-body {
+  padding-bottom: 3.5rem;
+  min-width: 0;
+}
+.ap-release-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.625rem;
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  scroll-margin-top: 5rem;
+}
+.ap-version {
+  display: inline-flex;
+  align-items: center;
+  height: 1.625rem;
+  padding: 0 0.5rem;
+  border-radius: 0.5rem;
+  background: var(--color-fd-foreground);
+  color: var(--color-fd-background);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.ap-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin: 0.75rem 0 0.25rem;
+}
+.ap-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 1.375rem;
+  padding: 0 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-fd-border);
+  font-size: 0.75rem;
+  color: var(--color-fd-muted-foreground);
+}
+.ap-tag-accent {
+  border-color: color-mix(in srgb, var(--color-fd-primary) 40%, transparent);
+  color: var(--color-fd-primary);
+}
+.ap-release-content h3 {
+  font-size: 1.0625rem;
+  margin-top: 1.75rem;
+}
+.ap-release-content li strong {
+  color: var(--color-fd-foreground);
+}
+@media (max-width: 640px) {
+  .ap-release {
+    grid-template-columns: 1rem minmax(0, 1fr);
+    gap: 0 0.875rem;
+  }
+  .ap-release-date {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .ap-release-date time {
+    position: static;
+    padding: 0 0 0.5rem;
+  }
+  .ap-release-rail {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+  .ap-release-body {
+    grid-column: 2;
+  }
+}
+.prose .ap-timeline {
+  list-style: none;
+  padding: 0;
+}
+.prose .ap-timeline > li.ap-release {
+  margin: 0;
+  padding: 0;
+}
+.prose .ap-timeline > li.ap-release::marker {
+  content: none;
+}
+.prose .ap-release-content > :first-child {
+  margin-top: 0.75rem;
+}
+@media (max-width: 767px) {
+  .ap-navlinks {
+    display: none;
+  }
 }

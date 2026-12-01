@@ -31,7 +31,7 @@ for (const f of files) {
     }
     if (!(u === base || u.startsWith(`${base}/`)) || u.includes('/_next/')) continue;
     checked++;
-    const [path, anchor] = u.slice(base.length).split('#');
+    const [path, anchor] = u.slice(base.length).replace(/\?[^#]*/, '').split('#');
     let target = join(OUT, path);
     if (path === '' || path.endsWith('/')) target = join(target, 'index.html');
     if (!existsSync(target)) { bad.push(`${f}: ${u} (missing page)`); continue; }

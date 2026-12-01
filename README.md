@@ -14,9 +14,11 @@ Search is static (Orama) and runs in the browser.
 | Path | What |
 |---|---|
 | `content/docs/` | The pages, in MDX. Order and sections come from each folder's `meta.json` |
+| `content/changelog/` | One MDX file per release, shown as a timeline on `/changelog/` |
+| `lib/brand.ts`, `components/brand.tsx` | The Ion lockup (synced from `brand/` in the main repo). The intro plays on the home page only |
 | `site.config.mjs` | **The one place** for the GitHub owner, repo names and `basePath`. Moving to an organization or a custom domain is a one-line change here |
 | `components/mdx.tsx` | MDX components: `Callout`, `Steps`, `Tabs`, `ComingSoon`, `RepoLink` |
-| `app/global.css` | Theme: light first, pure white / pure black, `#0071E3` accent, system fonts |
+| `app/global.css` | Theme (after animate-ui's docs): light first, pure white / pure black, `#0071E3` accent, system fonts |
 | `scripts/check-links.mjs` | Fails CI if any internal link or `#anchor` is broken |
 
 ## Build locally
@@ -37,6 +39,26 @@ pnpm check:links         # after a build
 - Features that are not released yet start with `<ComingSoon>…</ComingSoon>`.
 - Callouts: `<Callout type="warn">…</Callout>` (`info`, `idea`, `warn`, `warning`, `error`).
 - Diagrams are ASCII in `text` code blocks, so the site needs nothing at runtime.
+
+## Adding a release to the changelog
+
+Add `content/changelog/<version>.mdx`:
+
+```mdx
+---
+version: 0.2.0
+date: 2027-01-15
+title: Short release name
+tags: [Added, Fixed, Security]   # optional
+unreleased: true                 # optional; drop it once tagged
+---
+
+### Features
+
+- **Thing**: what changed. (<RepoLink path="pull/12">#12</RepoLink>)
+```
+
+The page sorts releases newest first and builds its table of contents from them.
 
 ## Contributing
 

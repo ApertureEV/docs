@@ -1,0 +1,40 @@
+---
+version: 0.1.0
+date: 2026-12-01
+title: The first public build
+tags: [Added, Security, Infrastructure]
+unreleased: true
+---
+
+Everything merged into `main` so far, before the first tagged release. Grouped by area.
+
+### Features
+
+- **Ion assistant**: an AI assistant inside Aperture with multi-provider support, an MCP server and a Claude
+  skill. See [Ion](/features/ion/), [MCP server](/features/mcp/) and [Claude skill](/features/claude-skill/).
+  (<RepoLink path="pull/9">#9</RepoLink>)
+- **Insights pack**: battery health, vampire drain, trips, a monthly report and a yearly Wrapped, CO₂ savings
+  and ntfy notifications. See [Insights](/features/insights/) and [Notifications](/features/notifications/).
+  (<RepoLink path="pull/3">#3</RepoLink>)
+- **DCFC Tracker price fallback**: fills in the cost of DC fast-charging sessions that have no price.
+  See [DCFC Tracker](/features/dcfc/). (<RepoLink path="pull/2">#2</RepoLink>)
+- **Car commands** through TeslaMateApi, behind a hard kill switch that is **off by default**.
+  See [Car commands](/features/car-commands/). (<RepoLink path="pull/5">#5</RepoLink>)
+
+### Remote access
+
+- **Pangolin, or Cloudflare Tunnel + Access with SSO**, as alternatives to Tailscale.
+  See [Remote access](/access/). (<RepoLink path="pull/1">#1</RepoLink>)
+
+### Security
+
+- **Egress guard**: the outbound network policy is enforced in code. See [Egress guard](/security/guard/).
+  (<RepoLink path="pull/4">#4</RepoLink>)
+- **aperture-egress**: an allowlist-only egress proxy and a hardened Docker topology.
+  See [Egress](/security/egress/). (<RepoLink path="pull/6">#6</RepoLink>)
+
+### Releases and CI
+
+- **Signed multi-arch images** are published to GHCR on release. See [Cosign](/security/cosign/).
+  (<RepoLink path="pull/7">#7</RepoLink>)
+- **gitleaks** runs as a pinned CLI in CI. (<RepoLink path="pull/8">#8</RepoLink>)
