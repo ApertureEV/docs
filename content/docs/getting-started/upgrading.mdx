@@ -62,5 +62,6 @@ Aperture's schema changes are additive, so an older version keeps working with a
 
 ## Pinned images
 
-If you use a published image instead of `build: ./aperture`, pin a version tag or digest rather than `latest`, and
+If you use a published image (`__GHCR__/aperture`) instead of `build: ./aperture`, pin a version tag or digest rather
+than `latest`, check the [egress policy fingerprint](../security/integrity.mdx) after the upgrade, and
 [verify its signature](../security/cosign.mdx) before you switch.

@@ -23,6 +23,8 @@ it.
 - No outbound connections unless you configure a feature that needs one.
 - Database role without access to Tesla tokens, and write access only to geofences and charge costs.
 - No car-command code in the default image.
+- A pinned egress policy: `security/egress.lock`, checked in CI, with a fingerprint you can read from `/api/v1/health`.
+- Signed release images (cosign, keyless).
 - Non-root, read-only root file system, all capabilities dropped, `no-new-privileges`.
 - Mutating API requests need the `X-Aperture: 1` header (CSRF guard).
 - Secrets never in the database, never in logs, never returned by the API (only the last four characters).

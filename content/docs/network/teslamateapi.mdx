@@ -3,18 +3,13 @@ title: "TeslaMateApi and the kill switch"
 description: "Four independent layers between Aperture and your car."
 ---
 
-<ComingSoon>
-Car commands are finished and in review in the main repository. Names and defaults
-may still change before release.
-</ComingSoon>
-
 **Aperture cannot command your car out of the box.** The default image contains no command code at all. To send
 commands you switch on four independent layers, and any one of them can stop a command.
 
 | # | Layer | Where | Default |
 |---|---|---|---|
 | 1 | TeslaMateApi's own allowlist | `ENABLE_COMMANDS`, `COMMANDS_*` on `teslamateapi` | off |
-| 2 | Compile-time feature | `--build-arg APERTURE_FEATURES=car-control` | not compiled in |
+| 2 | Compile-time feature | the `aperture-car-control` image, or `--build-arg APERTURE_FEATURES=car-control` | not compiled in |
 | 3 | Runtime kill switch | `APERTURE_CAR_CONTROL=on` on `aperture` | off |
 | 4 | Aperture's allowlist | `APERTURE_CAR_COMMANDS` on `aperture` | all supported commands |
 
@@ -43,9 +38,19 @@ enabled in TeslaMateApi. `teslamateapi_commands_disabled` means `ENABLE_COMMANDS
 
 ## 2. Build a control-capable image
 
-The normal build has no command code. The control-capable build adds it:
+The default image, `__GHCR__/aperture`, has no command code. Use the control-capable image or build it:
 
-<Tabs items={['Docker CLI', 'Compose']}>
+<Tabs items={['Published image', 'Docker CLI', 'Compose build']}>
+<Tab value="Published image">
+
+```yaml
+  aperture:
+    image: __GHCR__/aperture-car-control:latest   # pin a version and verify it with cosign
+```
+
+See [Verifying signed images](../security/cosign.mdx).
+
+</Tab>
 <Tab value="Docker CLI">
 
 ```sh
@@ -54,7 +59,7 @@ docker build --build-arg APERTURE_FEATURES=car-control -t aperture:control ./ape
 ```
 
 </Tab>
-<Tab value="Compose">
+<Tab value="Compose build">
 
 ```yaml
   aperture:
@@ -81,6 +86,9 @@ reads the `TESLAMATEAPI_*` variables, builds no client and registers no command 
 
 If you set it to `on` in a read-only image, Aperture logs a warning and stays read-only.
 
+`TESLAMATEAPI_URL` must be a service on your private Docker network (see [Egress policy](../security/egress.mdx)).
+If it points at a public address, Aperture refuses to start car control.
+
 ## 4. Narrow Aperture's allowlist
 
 ```yaml
@@ -88,7 +96,7 @@ If you set it to `on` in a read-only image, Aperture logs a warning and stays re
 ```
 
 Unknown names stop Aperture at startup, so typos can't silently widen anything. The UI shows only allowlisted
-commands. `APERTURE_CAR_COMMAND_TIMEOUT_SECS` (default `20`, `1`–`120`) limits how long a command may take.
+commands. `APERTURE_CAR_COMMAND_TIMEOUT_SECS` (default `15`, `1`–`120`) limits how long a command may take.
 
 ## Check the switch
 

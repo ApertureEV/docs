@@ -14,7 +14,10 @@ All commands run in your **TeslaMate folder**, the one that holds TeslaMate's `d
 
 ## Clone Aperture
 
-<RepoCode code={"cd /path/to/teslamate\ngit clone {url}.git aperture"} />
+```sh
+cd /path/to/teslamate
+git clone https://github.com/__MAIN_REPO__.git aperture
+```
 
 </Step>
 
@@ -99,7 +102,7 @@ services:
     cap_add: [NET_ADMIN, SYS_MODULE]
 
   aperture:
-    build: ./aperture
+    image: __GHCR__/aperture:latest   # signed, read-only; or: build: ./aperture
     restart: unless-stopped
     network_mode: service:aperture-ts
     depends_on: [aperture-ts, database, mosquitto]
@@ -193,10 +196,17 @@ Access application.
 ## First run
 
 ```sh
-docker compose up -d --build aperture aperture-ts
+docker compose up -d aperture aperture-ts
 ```
 
-The first build compiles the Rust backend and the React front end and takes a few minutes. Later builds are cached.
+This pulls the signed, read-only image. Pin a version for production and [verify it](../security/cosign.mdx).
+Building from source instead (`build: ./aperture`, then `docker compose up -d --build`) compiles the Rust backend and
+the React front end and takes a few minutes.
+
+<Callout type="idea">
+Want Docker itself to enforce the egress policy, so Aperture has no internet route at all? Use the
+[hardened topology](../security/hardened.mdx) instead of these two services. It works with all three access modes.
+</Callout>
 
 </Step>
 

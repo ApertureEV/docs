@@ -41,9 +41,9 @@ curl -s https://aperture.your-tailnet.ts.net/api/v1/cars
 | Heat map | `GET /cars/:id/heatmap` |
 | Geofences | `GET/POST /geofences`, `PUT/DELETE /geofences/:id`, `POST /geofences/impact`, `POST /geofences/:id/recalculate-costs` |
 | DCFC Tracker | `GET/PUT /integrations/dcfc`, `POST /integrations/dcfc/test`, `GET /integrations/dcfc/status`, `POST /integrations/dcfc/sync`, `/charges/:id/price-suggestion[/accept\|/reject\|/undo]` |
-| Insights *(next)* | `/insights/settings`, `/cars/:id/insights/{battery,vampire,energy,savings,recap}`, `/cars/:id/trips`, `/trips/:id` |
-| Notifications *(next)* | `GET/PUT /integrations/notifications`, `POST /integrations/notifications/test` |
-| Car commands *(next)* | `POST /cars/:id/commands/:command`, `GET /commands/log`. Registered only when car control is enabled |
+| Insights | `/insights/settings`, `/cars/:id/insights/{battery,vampire,energy,savings,recap}`, `/cars/:id/trips`, `/trips/:id` |
+| Notifications | `GET/PUT /integrations/notifications`, `POST /integrations/notifications/test` |
+| Car commands | `POST /cars/:id/commands/:command`, `GET /commands/log`. Registered only when car control is enabled |
 | Ion *(next)* | `/ai/settings`, `/ai/chat` (SSE), `/ai/conversations`, `/ai/proposals[/:id/apply\|dismiss\|undo]`, `/ai/audit`, `/ai/mcp/clients` |
 | MCP *(next)* | `/mcp` (Model Context Protocol, Streamable HTTP) |
 | Map tiles | `GET /tiles/:name.pmtiles` (HTTP Range) |

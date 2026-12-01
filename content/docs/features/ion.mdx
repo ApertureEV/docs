@@ -4,74 +4,109 @@ description: "An AI assistant that answers questions and proposes changes you ap
 ---
 
 <ComingSoon>
-Ion is in review in the main repository (earlier previews called it
-"Ask Aperture"). The first version supports Anthropic; OpenAI, Google Gemini and local models are being added.
-Names, defaults and environment variables may still change before release.
+Ion is finished on the `feat/ai-agent` branch and its pull request is on the way. Names, defaults and environment
+variables may still change before release.
 </ComingSoon>
 
-Ion answers questions about your car in plain language, and can **propose** changes, such as a missing charge cost or
-a new geofence, that you review and apply yourself.
+Ion answers questions about your car in plain language, and can **propose** changes, such as a missing charge cost,
+a new geofence or a departure plan, that you review and apply yourself. Open it from the floating **Ask Ion** button
+or the ⌘K menu; it opens as a side sheet with the tools it used and any proposals as cards.
 
 Things you can ask:
 
 - *How much did charging cost me last month compared with October?*
 - *Why was Tuesday's commute so inefficient?*
+- *How healthy is my battery, and how much do I lose parked overnight?*
 - *Make a geofence for the charger I used on Saturday and set it to $0.45 per kWh.*
 
-Ion is **off** until you turn it on and add a key.
+Ion is **off** until you turn it on and pick a provider.
 
 ## Providers
 
-| Provider | Where it runs | Egress |
-|---|---|---|
-| Anthropic (Claude) | Anthropic's API | `api.anthropic.com` |
-| OpenAI | OpenAI's API | the OpenAI API host *(planned)* |
-| Google Gemini | Google's API | the Gemini API host *(planned)* |
-| Local model | A server on your own network, such as an OpenAI-compatible endpoint | none: private network only *(planned)* |
+| Provider | Default | Reaches | Key |
+|---|---|---|---|
+| **Anthropic** (Claude) | Yes, with `claude-opus-5-5` | `api.anthropic.com` | Required |
+| **OpenAI** | | `api.openai.com` | Required |
+| **Google Gemini** | | `generativelanguage.googleapis.com` | Required |
+| **Local** (Ollama, LM Studio, any OpenAI-compatible server) | | A URL on your **private Docker network** only | Optional |
 
-Only the provider you **select** is added to the [egress policy](../security/egress.mdx). If you use the
-[egress proxy](../security/hardened.mdx), add that host to `squid.conf` too.
+- Only the provider you **select** is reachable. Aperture's [egress guard](../security/guard.mdx) can't build a client
+  for any other one, and none at all while Ion is off.
+- Cloud providers have fixed hosts with no configurable base URL. Each has a curated model list; you can also type
+  another model ID.
+- **Local** uses the internal client: its URL (for example `http://ollama:11434`) is checked with
+  `egress::validate_internal_url` when you save it, and a public URL is refused with `egress_blocked`. Put the model
+  server on `aperture_internal` in the [hardened topology](../security/hardened.mdx).
 
 <Callout type="idea">
-A local model keeps every question and answer on your own hardware.
+A local model keeps every question, answer and tool result on your own hardware.
 </Callout>
+
+If you use the [hardened topology](../security/hardened.mdx), keep only your provider's host in the
+`aperture-egress` allowlist. A local model needs no allowlist entry.
 
 ## Set it up
 
-1. Get an API key from your provider's console. Set a **spend limit** there too.
-2. Open **Settings → Ion**.
-3. Pick the provider and model, paste the key and save. The key goes to `aperture/state/secrets.env` (mode `0600`),
-   never to the database or logs. Only its last four characters are shown.
-4. Set a **monthly spend cap**.
-5. Turn Ion on.
+<Steps>
+<Step>
 
-Prefer the environment? For Anthropic:
+### Get a key
+
+Create an API key in your provider's console and set a spend limit there too. Skip this for a local model.
+
+</Step>
+<Step>
+
+### Open Settings → Ion
+
+Pick the **provider** and **model**. For Local, enter the server's URL on your Docker network.
+
+</Step>
+<Step>
+
+### Save the key
+
+Paste the key and save. It is written to `aperture/state/secrets.env` (mode `0600`), never to the database or the
+logs; Settings shows only its last four characters. Prefer the environment? These win over Settings and show as
+read-only there:
 
 ```yaml
       - APERTURE_ANTHROPIC_API_KEY=${APERTURE_ANTHROPIC_API_KEY}
+      - APERTURE_OPENAI_API_KEY=${APERTURE_OPENAI_API_KEY}
+      - APERTURE_GEMINI_API_KEY=${APERTURE_GEMINI_API_KEY}
+      - APERTURE_LOCAL_AI_API_KEY=${APERTURE_LOCAL_AI_API_KEY}   # optional, if your local server wants one
 ```
 
-An environment key wins over Settings and shows as read-only there.
+</Step>
+<Step>
+
+### Set a monthly spend cap, then turn Ion on
+
+</Step>
+</Steps>
 
 ## Spend cap
 
 | Setting | Default | Notes |
 |---|---|---|
-| Monthly cap | $10 | 0–1000 USD. `0` blocks every call |
+| Monthly cap | $10 | 0–1000 USD. `0` blocks every priced call |
 | Effort | medium | low / medium / high |
 
-Aperture prices each call from the token counts the provider returns, including cache reads and writes. It checks the
-month-to-date total **before every call** and stops with `spend_cap_reached` when the cap is reached. Settings shows
-the month's spend, requests and tokens.
+Aperture prices each call from the token counts the provider returns, using that provider's price table (input,
+output and cached input). It checks the month-to-date total **before every call** and stops with
+`spend_cap_reached` at the cap. Settings shows the month's spend, requests and tokens.
 
-Each answer is limited to 12 model calls, so a runaway tool loop can't burn your budget.
+Models without a known price (local models, custom model IDs) are recorded as **unpriced** and can't be counted
+against the cap; Settings says so. Each answer is limited to 12 model calls, so a runaway tool loop can't run up a
+bill.
 
 ## Proposals: nothing changes until you press Apply
 
-Ion's tools are split in two:
+Ion's tools come in two kinds:
 
-- **Read tools** look things up: live state, drives, charges, statistics, the heat map, geofences, DCFC suggestions,
-  period comparisons and drive efficiency.
+- **Read tools** look things up: live state, cars, drives, charges, statistics, the heat map, geofences, DCFC
+  suggestions, period comparisons and drive efficiency, plus the [Insights](./insights.mdx) data: battery health,
+  vampire drain, energy breakdown, savings, trips and recaps.
 - **Proposal tools** write **nothing**. They create a proposal card in the chat.
 
 | Proposal | What Apply does | Undo |
@@ -80,17 +115,20 @@ Ion's tools are split in two:
 | Create, update or delete a geofence | Same as the geofence editor | Yes (a deleted geofence comes back with a new ID) |
 | Accept a DCFC suggestion | Same as accepting it on the session | Yes |
 | Departure plan | Saves the plan | Yes |
-| Car command | Sends it, after the normal confirmation | Only when car control is on |
+| Car command | Sends it through [car control](./car-commands.mdx): allowlist, rate limit, audit log with `via: "agent"` | No |
+
+The car-command tool exists **only** in the `aperture-car-control` image with `APERTURE_CAR_CONTROL=on`. Otherwise
+it isn't in Ion's tool list at all.
 
 Each card shows a **before → after** diff and Ion's reason. Then:
 
 1. Press **Apply** to make the change, or **Dismiss**.
-2. Apply checks that the target still matches **before**. If something changed meanwhile, you get `proposal_stale`
-   and nothing is written.
-3. Applied changes can be **undone** from the card.
+2. Apply checks that the target still matches **before**. If something changed in the meantime, you get
+   `proposal_stale` and nothing is written.
+3. Applied changes can be **undone** from the card, where the table says so.
 
-Pending proposals expire after 7 days. Every propose, apply, undo and dismiss is written to an audit log, which you can
-see in **Settings → Ion**.
+Pending proposals expire after 7 days. Every propose, apply, undo and dismiss is written to an audit log, shown in
+**Settings → Ion**.
 
 ## Privacy
 
@@ -104,44 +142,71 @@ are coarsened:
 | Heat map | H3 resolution 7 at most | Any |
 | VIN, full drive paths | Never sent | Never sent |
 
-Your Tesla tokens are never available to Ion: Aperture itself can't read them.
+The current time, your time zone and the car's live state go into your message, not the system prompt. Your Tesla
+tokens are never available to Ion, because Aperture itself can't read them.
 
 ## MCP server
 
-Aperture can expose the same tools to other AI clients through the
+Aperture can expose the same tools to other AI clients, such as Claude Desktop or Claude Code, through the
 [Model Context Protocol](https://modelcontextprotocol.io) at `/mcp`. Write tools still only create proposals, which you
-apply in Aperture's UI.
+apply in Aperture's UI. The MCP server is inbound only, so it needs no AI provider or key.
 
-1. In **Settings → Ion**, turn on **MCP server**. It doesn't need a provider key.
-2. Under **MCP clients**, add a client, for example `laptop`. Copy the token (it starts with `apmcp_`). It is shown
-   **once**; only a hash is stored.
-3. Add the server to your client. For Claude Code:
-   ```sh
-   claude mcp add --transport http aperture https://aperture.your-tailnet.ts.net/mcp \
-     --header "Authorization: Bearer <APERTURE_MCP_TOKEN>"
-   ```
-4. Ask your client something about your car. Proposals appear in Aperture under **Ion → Proposals**, labelled with
-   the client's name.
+<Steps>
+<Step>
 
-Revoke a client in Settings at any time. Its token stops working immediately.
+### Turn it on
+
+In **Settings → Ion**, turn on **MCP server**. While it is off, `/mcp` answers 404.
+
+</Step>
+<Step>
+
+### Create a client token
+
+Under **MCP clients**, add a client, for example `laptop`. Copy the token (it starts with `apmcp_`). It is shown
+**once**; only an argon2 hash is stored.
+
+</Step>
+<Step>
+
+### Add the server to your client
+
+For Claude Code:
+
+```sh
+claude mcp add --transport http aperture https://aperture.your-tailnet.ts.net/mcp \
+  --header "Authorization: Bearer <APERTURE_MCP_TOKEN>"
+```
+
+</Step>
+<Step>
+
+### Ask
+
+Ask your client something about your car. Proposals appear in Aperture labelled `MCP: <client name>`.
+
+</Step>
+</Steps>
+
+Revoke a client in Settings at any time; its token stops working immediately.
 
 **Access rules for `/mcp`:**
 
-- Your normal edge still applies first. Over Tailscale that means the MCP client must run on a tailnet device.
-  Behind Cloudflare Access or Pangolin, the client must also pass the proxy's sign-in, which most MCP clients can't
-  do, so **Tailscale is the simplest path for MCP**.
-- Requests need the bearer token. Requests that carry a browser `Origin` header are refused.
-- `/mcp` answers 404 while the MCP server is off.
+- Your normal edge still applies first. Over Tailscale that means the MCP client runs on a tailnet device. Behind
+  Cloudflare Access or Pangolin, the client must also pass the proxy's sign-in, which most MCP clients can't do, so
+  **Tailscale is the simplest path for MCP**.
+- Requests need the bearer token. Unknown or revoked tokens get 401. Requests that carry a browser `Origin` header are
+  refused.
 
 ### Claude skill
 
-The main repository will ship a Claude skill (`integrations/claude-skill/aperture/`) that teaches Claude how to use
-Aperture's tools well: which tool answers which question, and how to phrase proposals. To install it in Claude Code,
-copy the folder into your skills directory:
+The main repo includes a Claude skill in `integrations/claude-skill/aperture/` that teaches Claude Aperture's
+workflows: which tool answers which question, and how to phrase proposals. Its README covers client setup. To install
+it in Claude Code, copy the folder into your skills directory:
 
 ```sh
 mkdir -p ~/.claude/skills
-cp -R aperture/integrations/claude-skill/aperture ~/.claude/skills/
+cp -R aperture/src/integrations/claude-skill/aperture ~/.claude/skills/
 ```
 
 ## Troubleshooting
@@ -149,8 +214,9 @@ cp -R aperture/integrations/claude-skill/aperture ~/.claude/skills/
 | Code | Fix |
 |---|---|
 | `ai_disabled` | Turn Ion on in Settings |
-| `ai_not_configured` | Add a provider key |
+| `ai_not_configured` | Pick a provider and add its key |
 | `ai_invalid_key` | Check or replace the key |
+| `egress_blocked` | The Local URL is not on your private network |
 | `spend_cap_reached` | Raise the cap, or wait for next month (UTC) |
 | `ai_rate_limited` | The provider is throttling you. Try again shortly |
 | `refusal` | The model declined. Rephrase the question |

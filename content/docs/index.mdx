@@ -12,10 +12,21 @@ your phone or desktop. It is one small container, it runs fully offline, and it 
 - **Time to go:** when the charge will finish, and your ETA and arrival charge while navigating.
 - **Charging costs**, per session, location and month, with a geofence editor and cost recalculation.
 - **Drive statistics** and an **energy heat map** of where your car uses the most energy.
-- **Private by design:** no host ports, no CDN, no telemetry. You reach it over Tailscale, Pangolin or Cloudflare
-  Access.
+- **Insights:** battery health, vampire drain, trips, a monthly report and a yearly Wrapped.
+- **Notifications** through your own ntfy server, and optional **car commands** behind a hard kill switch.
+- **Private by design:** no host ports, no CDN, no telemetry, and a written egress policy that Docker can enforce.
+  You reach it over Tailscale, Pangolin or Cloudflare Access.
 
-## How this book is organised
+## Start here
+
+<Cards>
+  <Card title="Initial setup" href="/getting-started/setup">Add Aperture next to TeslaMate in about ten minutes.</Card>
+  <Card title="The Docker network" href="/network">TeslaMate, Aperture, ntfy, TeslaMateApi and the egress proxy in one file.</Card>
+  <Card title="Remote access" href="/access">Tailscale, Pangolin or Cloudflare Tunnel + Access.</Card>
+  <Card title="Security and lockdown" href="/security">What Aperture may contact, and how to prove it.</Card>
+</Cards>
+
+## How these docs are organised
 
 | Section | Read it when |
 |---|---|

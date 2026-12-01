@@ -3,11 +3,6 @@ title: "Notifications"
 description: "Push notifications through ntfy on your private network."
 ---
 
-<ComingSoon>
-Notifications are finished and in review in the main repository. Names and
-defaults may still change before release.
-</ComingSoon>
-
 Aperture can tell you when something happens to your car. It sends each notification **from the backend to a service
 on your private Docker network**, such as a self-hosted [ntfy](https://ntfy.sh) server. It never sends notifications
 to the public internet.
@@ -16,11 +11,11 @@ to the public internet.
 
 | Event | Fires when |
 |---|---|
-| Charge complete | A charge reaches its limit |
-| Plugged in, not charging | The cable is connected but no charge starts |
-| Unplugged below | The car is unplugged below a level you choose (default 50 %) |
+| Charge complete | Charging stops while still plugged in, at the charge limit |
+| Plugged in, not charging | Plugged in below the limit for 10 minutes, with no scheduled charge ahead |
+| Unplugged below | Parked and unplugged below a level you choose (default 50 %) for 30 minutes |
 | Sentry triggered | Sentry Mode shows an alert on the screen |
-| Update available | A software update is ready to install |
+| Update available | A software update is ready to install (once per version) |
 
 Each event fires once per occurrence, with a 10-minute cooldown. After a restart, the first state Aperture sees only
 sets the baseline, so you don't get a burst of old news.
@@ -77,7 +72,13 @@ The topic name is part of the secret. Aperture never returns the URL's path from
 ## Webhooks
 
 Choose **Webhook** as the provider to send a JSON `POST` to any service on your Docker network instead, for example
-Home Assistant or Node-RED: `http://homeassistant:8123/api/webhook/<WEBHOOK_ID>`.
+Home Assistant or Node-RED: `http://homeassistant:8123/api/webhook/<WEBHOOK_ID>`. The body is:
+
+```json
+{ "event": "charge_complete", "car_id": 1, "car_name": "Demo", "title": "…", "message": "…", "at": "2026-11-30T14:00:00Z" }
+```
+
+For ntfy, the message is the body, with `Title`, `Tags` and `Priority` headers (Sentry alerts are priority 4).
 
 ## What is allowed
 
@@ -90,13 +91,17 @@ Home Assistant or Node-RED: `http://homeassistant:8123/api/webhook/<WEBHOOK_ID>`
 | `https://ntfy.sh/<topic>` or any public host | **No**: `400 egress_blocked` |
 | `http://127.0.0.1/…`, `http://169.254.169.254/…` | **No**, never |
 
-The URL is checked when you save it and again on every connection. Delivery uses no redirects, no proxy and short
-timeouts. See [Egress policy](../security/egress.mdx).
+The URL is checked when you save it (`egress::validate_internal_url`) and again on every connection, so values from
+the environment or `secrets.env` are covered too. Delivery uses no redirects, no proxy, a 5 s connect and 10 s total
+timeout. While a URL is configured, `egress.internal` in `/api/v1/health` lists `notifications`. See
+[Egress policy](../security/egress.mdx).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
+| `notify_not_configured` on **Send test** | Save a URL first (the test needs a URL, not the on switch). |
+| `notify_failed` on **Send test** | ntfy or the webhook answered with an error, or couldn't be reached. Check the logs. |
 | `egress_blocked` on save | Use the service name (`http://ntfy/...`), not the public or tailnet URL. |
 | Test fails with 401 or 403 | The token is wrong or the `aperture` user lacks `write-only` access to the topic. |
 | Test succeeds, phone gets nothing | The phone user lacks read access, or the app is subscribed on the wrong server. |

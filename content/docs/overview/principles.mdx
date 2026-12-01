@@ -20,10 +20,12 @@ Aperture contacts the internet only for features you switch on, and only the exa
 | Destination | Why | When |
 |---|---|---|
 | `dcfctracker.com` | DC fast-charging prices | You set a DCFC Tracker key |
-| Your AI provider | Ion, the AI assistant | You enable Ion and set a key |
+| Your AI provider (Anthropic, OpenAI or Gemini) | Ion, the AI assistant *(next release)* | You select that provider. A local model stays on your network |
 | `<team>.cloudflareaccess.com` | Cloudflare Access signing keys | `APERTURE_AUTH=cloudflare_access` |
 
-Notifications (ntfy) and TeslaMateApi stay on your private Docker network and never reach the internet. Out of the
+Notifications (ntfy or a webhook) and TeslaMateApi stay on your private Docker network and never reach the internet.
+The policy is enforced in code, pinned by an [integrity lock](../security/integrity.mdx), and can be enforced by Docker
+too with the [hardened topology](../security/hardened.mdx). Out of the
 box, with no optional feature configured, Aperture makes **no** outbound calls. See the full
 [egress policy](../security/egress.mdx).
 
@@ -31,8 +33,8 @@ box, with no optional feature configured, Aperture makes **no** outbound calls. 
 
 - The database role can read TeslaMate's tables, but can write only geofences, charge costs and geofence
   assignments: the same fields TeslaMate's own UI edits. It cannot read the encrypted Tesla tokens.
-- The default image contains **no code that can command the car**. Car commands need a separate build *and* a
-  runtime switch. See [car commands](../features/car-commands.mdx).
+- The default image contains **no code that can command the car**. Car commands need the separate
+  `aperture-car-control` image *and* a runtime switch. See [car commands](../features/car-commands.mdx).
 - Ion, the AI assistant, can only **propose** changes. Nothing is written until you press **Apply**.
 
 ## 4. No open ports, no second login

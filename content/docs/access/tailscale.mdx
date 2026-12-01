@@ -20,6 +20,13 @@ The default and most private option. Aperture is reachable only from devices in 
 - In `APERTURE_AUTH=tailscale` mode Aperture trusts that header **only because** the socket is loopback. It refuses
   to start on any other address unless you set `APERTURE_ALLOW_NON_LOOPBACK=true`, which you should not need.
 
+<Callout type="info">
+**Hardened variant.** In the [hardened topology](../security/hardened.mdx), Aperture and the sidecar don't share a
+namespace. The sidecar gets a fixed address on `aperture_internal` (`172.31.251.10`), Aperture binds `0.0.0.0:8080`,
+and `APERTURE_TRUSTED_PROXIES=172.31.251.10/32` makes it accept `Tailscale-User-Login` only from that address. Any
+other container sending the header gets 401.
+</Callout>
+
 ## Step by step
 
 1. **Enable HTTPS in your tailnet.** In the Tailscale admin console, open **DNS**, make sure **MagicDNS** is on, and
@@ -90,7 +97,7 @@ so Aperture answers 401. Use a device signed in as a user.
 
 | Symptom | Fix |
 |---|---|
-| Aperture exits with "APERTURE_AUTH=tailscale … APERTURE_BIND must be loopback" | Set `APERTURE_BIND=127.0.0.1:8080`. |
+| Aperture exits with "APERTURE_AUTH=tailscale … APERTURE_BIND must be loopback" | Set `APERTURE_BIND=127.0.0.1:8080` (shared namespace), or set `APERTURE_TRUSTED_PROXIES` to the sidecar's address (hardened). |
 | Browser shows a certificate error or the name doesn't resolve | Turn on MagicDNS and HTTPS Certificates in the admin console. The first certificate can take a minute. |
 | 401 "unauthorized" | Your login is not in `APERTURE_ALLOWED_USERS`, or the device is tagged. Check the login under **Settings**, or the log line. |
 | `aperture-ts` keeps restarting with an auth error | The auth key expired or was single-use and already consumed. Make a new one, then `docker compose up -d aperture-ts`. |

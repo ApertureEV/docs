@@ -1,50 +1,82 @@
 ---
 title: "Integrity lock and fingerprint"
-description: "Check that your instance runs the configuration you expect."
+description: "Check that your instance runs the network policy you expect."
 ---
 
-<ComingSoon>
-The integrity lock and the health fingerprint are planned for the next release.
-This page describes how they will be used. Exact field names and the release-notes format may still change; the
-page will be updated when the feature ships.
-</ComingSoon>
+Two mechanisms make the [egress policy](./egress.mdx) tamper-evident: a **lock file** that stops unreviewed changes
+to the policy from being committed or released, and a **fingerprint** compiled into every binary so you can check
+what you are running.
 
-A fingerprint answers one question: **is my instance running the build and the security settings I think it is?**
+## The lock file
 
-## What the fingerprint covers
+<RepoLink path="blob/main/security/egress.lock">`security/egress.lock`</RepoLink> pins:
 
-Aperture will report a short fingerprint in its health output. It is derived from things that change what Aperture
-is allowed to do, never from secrets:
+| Line | What it pins |
+|---|---|
+| `source-sha256` | sha256 of `backend/src/egress.rs` |
+| `fingerprint` | the policy fingerprint (below) |
+| `allow <purpose> <host>` | each entry of the external allowlist |
+| `proxy-file <sha256> <path>` | every file that defines [`aperture-egress`](./hardened.mdx): its source, `Cargo.toml`, `Cargo.lock`, `Dockerfile` and example allowlist |
 
-- the version and build features (for example whether `car-control` is compiled in)
-- the auth mode
-- the egress allowlist that is active right now, and the tailnet flag
-- whether car control is enabled, and the allowed command list
+<RepoLink path="blob/main/scripts/check-egress-lock.sh">`scripts/check-egress-lock.sh`</RepoLink> recomputes all of it
+and fails on any difference. It also checks that the proxy's example allowlist is a **subset** of the allowlist in
+`egress.rs`, so the proxy can narrow the policy but never widen it.
 
-If any of these change, the fingerprint changes.
+It runs in four places:
 
-## The lock
+1. the **pre-commit hook** (`.githooks/pre-commit`),
+2. the CI job **`egress-integrity`** on every push and pull request,
+3. the **release** workflow, before any image is built,
+4. by hand: `scripts/check-egress-lock.sh` (verify) or `--update` (after an intended change).
 
-With the lock on, Aperture refuses to start when its fingerprint does not match the one you pinned. A changed
-environment variable, a different image or an extra feature then shows up as a failed start, not as a silent change.
+`.github/CODEOWNERS` makes the owner the required reviewer for `egress.rs`, `build.rs`, `clippy.toml`, `security/`,
+the lock script, the hooks, the workflows, `egress-proxy/` and `deploy/hardened/`.
 
-## Compare against the release notes
+## The fingerprint
 
-Each release will list the fingerprint of the official image with its default, read-only settings.
+At build time `backend/build.rs` computes:
 
-1. Read your instance's fingerprint:
+```text
+sha256( "aperture-egress-v1\n" + source-sha256 + "\n" + the allowlist, one "purpose host" per line )
+```
+
+and compiles it into the binary. At startup Aperture derives the value again from its compiled-in allowlist, and
+**refuses to start** if the two differ. It then logs:
+
+```text
+egress policy fingerprint: <64 hex characters>
+```
+
+and reports the same value as `egress.fingerprint` in `GET /api/v1/health`.
+
+## Compare it with the release notes
+
+Every <RepoLink path="releases">release</RepoLink> lists the fingerprint of the policy it was built from (the
+`fingerprint` line of `security/egress.lock` at that tag).
+
+1. Read your instance's value:
    ```sh
-   docker compose exec aperture-ts wget -qO- http://127.0.0.1:8080/api/v1/health
+   curl -s https://aperture.your-tailnet.ts.net/api/v1/health | jq -r .egress.fingerprint
    ```
-   Look for the fingerprint field in the output (shown here as `<FINGERPRINT>`).
-2. Open the release notes for your version on the
-   <RepoLink path="releases">releases page</RepoLink> and find the
-   published fingerprint.
-3. They should match if you run the default settings. If you changed something on purpose (another auth mode, a
-   DCFC key, car control), the fingerprint will differ. Note your own value after each intentional change, and treat
-   any **unexpected** change as a reason to investigate.
+   Or, without leaving the server:
+   ```sh
+   docker compose logs aperture | grep 'egress policy fingerprint'
+   ```
+2. Open the release notes for your version and find **Egress policy fingerprint**.
+3. They must be **identical**. The fingerprint depends only on the policy source, not on your settings, so turning
+   features on or off doesn't change it. A different value means the binary was built from a modified network policy.
 
-## Together with signed images
+<Callout type="warn">
+A mismatch on an official image means something is wrong: stop the container, [verify the image
+signature](./cosign.mdx), and pull it again by digest. On a self-built image it means your checkout's `egress.rs`
+differs from the release.
+</Callout>
 
-The fingerprint proves the running configuration. A [signed image](./cosign.mdx) proves where the binary came from. Use
-both.
+## Check a checkout before you build
+
+```sh
+git clone https://github.com/__MAIN_REPO__.git aperture && cd aperture
+git checkout v<VERSION>
+scripts/check-egress-lock.sh
+# egress-lock: ok (fingerprint <64 hex characters>)
+```

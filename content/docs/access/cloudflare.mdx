@@ -63,7 +63,7 @@ Signing keys are cached and refreshed hourly. A token with an unknown key ID tri
 once every 30 s. If a fetch fails, cached keys stay in use. This key fetch is the only outbound call this mode adds.
 
 <Callout type="warning">
-The team domain must end in `.cloudflareaccess.com`. In the next release the egress guard enforces this, because
+The team domain must end in `.cloudflareaccess.com`. The egress guard enforces this at startup, because
 the key endpoint is on the [egress allowlist](../security/egress.mdx).
 </Callout>
 

@@ -1,55 +1,44 @@
 ---
 title: "One compose file, explained"
-description: "TeslaMate, Aperture, ntfy, TeslaMateApi and an egress proxy in one compose file."
+description: "TeslaMate, Aperture, ntfy, TeslaMateApi and the egress proxy in one compose file."
 ---
 
 This section walks through a single `docker-compose.yml` that runs everything together:
 
 - **TeslaMate** with its `database` (Postgres) and `mosquitto` (MQTT)
-- **Aperture** with its Tailscale sidecar
+- **Aperture**, with a Tailscale sidecar as the way in
 - **ntfy** for notifications
 - **TeslaMateApi** for car commands (optional)
-- an **egress proxy** that is Aperture's only door to the internet
+- **`aperture-egress`**, the allowlist-only proxy that is Aperture's only door to the internet
 
-You don't need all of it. Start with TeslaMate and Aperture, and add the rest when you want the feature. Each block is
-labelled so you can copy just the parts you need.
-
-<ComingSoon>
-ntfy notifications, TeslaMateApi car commands, the in-app egress guard and the
-`APERTURE_EGRESS_PROXY` setting are in review in the main repository. Everything else on this page works today.
-</ComingSoon>
+It is the hardened topology from the main repo's <RepoLink path="tree/main/deploy/hardened">`deploy/hardened/`</RepoLink>,
+written out as one file so you can see every piece. The repo ships the same setup as overlay files you merge into
+TeslaMate's compose file; see [Hardened topology](../security/hardened.mdx) for that route. You don't need all of it:
+start with TeslaMate and Aperture, and add the rest when you want the feature.
 
 ## The network diagram
 
 ```text
-                    internet
-                       │
-   ┌───────────────────┼──────────────────────── network: default ──────────────────────────┐
-   │                   │                                                                    │
-   │   teslamate ──────┤ (Tesla API)       teslamateapi ──┤ (Tesla API, for commands)       │
-   │   aperture-ts ────┤ (tailnet)         ntfy-ts ───────┤ (tailnet, optional)              │
-   │   grafana                                                                              │
-   └──────┬───────────────────────────────────┬──────────────────────────────┬──────────────┘
-          │                                   │                              │
-   ┌──────┴───────────── network: backend  (internal: true, no route out) ───┴──────────────┐
-   │                                                                                        │
-   │  database:5432 ◀── teslamate, grafana, aperture (read-only role), teslamateapi         │
-   │  mosquitto:1883 ◀── teslamate (publishes), aperture, teslamateapi                      │
-   │  ntfy:80 ◀──────── aperture (POST notifications)                                       │
-   │  teslamateapi:8080 ◀── aperture (commands, only if enabled)                            │
-   │  egress-proxy:3128 ◀── aperture (HTTPS CONNECT to allowlisted hosts only)              │
-   │                                                                                        │
-   └──────────────────────────────────────────┬─────────────────────────────────────────────┘
-                                              │
-                            ┌─────────────────┴──── network: egress ─────┐
-                            │  egress-proxy ──▶ dcfctracker.com,          │
-                            │                   your AI provider,         │
-                            │                   <team>.cloudflareaccess.com
-                            └─────────────────────────────────────────────┘
+                         internet
+        ┌───────────────────┼──────────────────────────────┬───────────────────────┐
+        │                   │                              │                       │
+  network: default    network: aperture_egress     network: aperture_ts    network: ntfy_ts
+  teslamate           aperture-egress              aperture-ts              ntfy-ts (+ ntfy)
+  teslamateapi          │  CONNECT host:443,          │ tailscale serve          │ your phone
+  grafana               │  allowlisted hosts only     │ 172.31.251.10            │ subscribes here
+  database, mosquitto   │                             │                          │
+        │               │                             │                          │
+  ──────┴───────────────┴─── network: aperture_internal (internal: true) ─────────┴─────
+        aperture ──▶ database:5432, mosquitto:1883      (read-only role, MQTT subscribe)
+        aperture ──▶ ntfy:80                            (notifications, private only)
+        aperture ──▶ teslamateapi:8080                  (commands, only if enabled)
+        aperture ──▶ aperture-egress:3128 ──▶ dcfctracker.com, your AI provider,
+                                              your-team.cloudflareaccess.com
+        aperture-ts ──▶ aperture:8080                    (the only trusted identity source)
 ```
 
-The idea in one sentence: **the services that hold your data live on a network with no route to the internet**, and
-anything that needs the internet joins a second network on purpose.
+The idea in one sentence: **Aperture sits only on a network with no route to the internet**, and every service that
+needs the internet joins a second network on purpose.
 
 ## The complete file
 
@@ -57,11 +46,11 @@ Save it as `docker-compose.yml` in your TeslaMate folder, next to `.env`. Every 
 (see [Environment per service](./environment.mdx)).
 
 ```yaml
-# TeslaMate + Aperture + ntfy + TeslaMateApi + egress proxy.
+# TeslaMate + Aperture (hardened) + ntfy + TeslaMateApi + aperture-egress.
 # Placeholders only. Secrets live in .env (never commit it).
 
 services:
-  # ── TeslaMate (your existing services, now on two networks) ─────────────
+  # ── TeslaMate (your existing services) ──────────────────────────────────
   teslamate:
     image: teslamate/teslamate:latest
     restart: always
@@ -73,11 +62,11 @@ services:
       - DATABASE_HOST=database
       - MQTT_HOST=mosquitto
     ports:
-      - 127.0.0.1:4000:4000           # as in your existing setup
+      - 127.0.0.1:4000:4000                # as in your existing setup
     volumes:
       - ./import:/opt/app/import
     cap_drop: [all]
-    networks: [default, backend]      # needs Tesla's API and the database
+    networks: [default]                     # needs Tesla's API
 
   database:
     image: postgres:17
@@ -88,7 +77,7 @@ services:
       - POSTGRES_DB=teslamate
     volumes:
       - teslamate-db:/var/lib/postgresql/data
-    networks: [backend]               # no internet
+    networks: [default, aperture_internal]
 
   grafana:
     image: teslamate/grafana:latest
@@ -102,7 +91,7 @@ services:
       - 127.0.0.1:3000:3000
     volumes:
       - teslamate-grafana-data:/var/lib/grafana
-    networks: [default, backend]
+    networks: [default]
 
   mosquitto:
     image: eclipse-mosquitto:2
@@ -111,9 +100,66 @@ services:
     volumes:
       - mosquitto-conf:/mosquitto/config
       - mosquitto-data:/mosquitto/data
-    networks: [backend]               # no internet
+    networks: [default, aperture_internal]
 
-  # ── Aperture ────────────────────────────────────────────────────────────
+  # ── aperture-egress: the only way out for Aperture ──────────────────────
+  aperture-egress:
+    image: __GHCR__/aperture-egress:latest
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    user: "65532:65532"
+    mem_limit: 64m
+    pids_limit: 64
+    volumes:
+      - ./aperture/egress/allowlist.toml:/etc/aperture-egress/allowlist.toml:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/aperture-egress", "--healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+    networks:
+      aperture_internal: {}                 # Aperture reaches it as http://aperture-egress:3128
+      aperture_egress: {}                   # its route to the internet; nothing else is here
+
+  # ── Aperture: internal network only ─────────────────────────────────────
+  aperture:
+    image: __GHCR__/aperture:latest   # read-only image; or: build: ./aperture
+    restart: unless-stopped
+    depends_on:
+      database: { condition: service_started }
+      mosquitto: { condition: service_started }
+      aperture-egress: { condition: service_healthy }
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      - DATABASE_HOST=database
+      - DATABASE_NAME=teslamate
+      - DATABASE_USER=aperture
+      - DATABASE_PASS=${APERTURE_DB_PASS}
+      - MQTT_HOST=mosquitto
+      - APERTURE_BIND=0.0.0.0:8080           # on aperture_internal only
+      - APERTURE_AUTH=tailscale
+      - APERTURE_TRUSTED_PROXIES=172.31.251.10/32   # only aperture-ts may send Tailscale-User-Login
+      - APERTURE_ALLOWED_USERS=you@example.com
+      - APERTURE_EGRESS_PROXY=http://aperture-egress:3128
+      # Notifications to ntfy on aperture_internal (or enter them in Settings):
+      - APERTURE_NOTIFY_URL=http://ntfy/<RANDOM_TOPIC>
+      - APERTURE_NOTIFY_TOKEN=${APERTURE_NOTIFY_TOKEN}
+      # Car control: OFF. Needs the aperture-car-control image AND these lines. See teslamateapi.mdx.
+      # - APERTURE_CAR_CONTROL=on
+      # - TESLAMATEAPI_URL=http://teslamateapi:8080
+      # - TESLAMATEAPI_TOKEN=${TESLAMATEAPI_TOKEN}
+      # - APERTURE_CAR_COMMANDS=charge_start,charge_stop,set_charge_limit
+    volumes:
+      - ./aperture/tiles:/data/tiles:ro
+      - ./aperture/state:/data/state
+    networks:
+      aperture_internal: {}                  # and nothing else: no internet route
+
   aperture-ts:
     image: tailscale/tailscale:stable
     hostname: aperture
@@ -125,45 +171,17 @@ services:
       - TS_USERSPACE=false
     volumes:
       - aperture-ts-state:/var/lib/tailscale
-      - ./aperture/tailscale/serve.json:/config/serve.json:ro
+      - ./aperture/hardened/serve.json:/config/serve.json:ro   # proxies to http://aperture:8080
     devices:
       - /dev/net/tun:/dev/net/tun
-    cap_add: [NET_ADMIN, SYS_MODULE]
-    networks: [default, backend]      # tailscaled must reach the tailnet
-
-  aperture:
-    build: ./aperture                 # default build: read-only, no car-control code
-    restart: unless-stopped
-    network_mode: service:aperture-ts # shares the sidecar's network namespace
-    depends_on: [aperture-ts, database, mosquitto]
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    environment:
-      - DATABASE_HOST=database
-      - DATABASE_NAME=teslamate
-      - DATABASE_USER=aperture
-      - DATABASE_PASS=${APERTURE_DB_PASS}
-      - MQTT_HOST=mosquitto
-      - APERTURE_BIND=127.0.0.1:8080
-      - APERTURE_AUTH=tailscale
-      - APERTURE_ALLOWED_USERS=you@example.com
-      # Internet traffic (DCFC Tracker, AI provider) only through the proxy:
-      - APERTURE_EGRESS_PROXY=http://egress-proxy:3128
-      # Notifications to ntfy on the backend network (or enter them in Settings):
-      - APERTURE_NOTIFY_URL=http://ntfy/<RANDOM_TOPIC>
-      - APERTURE_NOTIFY_TOKEN=${APERTURE_NOTIFY_TOKEN}
-      # Car control: OFF. Needs a car-control build AND these lines. See teslamateapi.md.
-      # - APERTURE_CAR_CONTROL=on
-      # - TESLAMATEAPI_URL=http://teslamateapi:8080
-      # - TESLAMATEAPI_TOKEN=${TESLAMATEAPI_TOKEN}
-      # - APERTURE_CAR_COMMANDS=charge_start,charge_stop,set_charge_limit
-    volumes:
-      - ./aperture/tiles:/data/tiles:ro
-      - ./aperture/state:/data/state
+    cap_add: [NET_ADMIN]
+    networks:
+      aperture_ts: {}                        # its own route to the tailnet
+      aperture_internal:
+        ipv4_address: 172.31.251.10          # the only peer Aperture trusts
 
   # ── ntfy (notifications) ────────────────────────────────────────────────
-  ntfy-ts:                            # optional: lets your phone reach ntfy over the tailnet
+  ntfy-ts:                                   # lets your phone reach ntfy over the tailnet
     image: tailscale/tailscale:stable
     hostname: ntfy
     restart: unless-stopped
@@ -177,11 +195,11 @@ services:
       - ./ntfy/serve.json:/config/serve.json:ro
     devices:
       - /dev/net/tun:/dev/net/tun
-    cap_add: [NET_ADMIN, SYS_MODULE]
+    cap_add: [NET_ADMIN]
     networks:
-      default: {}
-      backend:
-        aliases: [ntfy]               # Aperture posts to http://ntfy/<topic>
+      ntfy_ts: {}
+      aperture_internal:
+        aliases: [ntfy]                      # Aperture posts to http://ntfy/<topic>
 
   ntfy:
     image: binwiederhier/ntfy:latest
@@ -212,23 +230,25 @@ services:
       - TZ=America/Los_Angeles
       - API_TOKEN=${TESLAMATEAPI_TOKEN}
       - ENABLE_COMMANDS=true
-      - COMMANDS_CHARGING=true        # only the groups you want; see teslamateapi.md
-    networks: [default, backend]      # needs Tesla's API to send commands
-    # no ports: only Aperture on the backend network can reach it
-
-  # ── Egress proxy (Aperture's only way out) ──────────────────────────────
-  egress-proxy:
-    image: ubuntu/squid:latest
-    restart: unless-stopped
-    volumes:
-      - ./egress-proxy/squid.conf:/etc/squid/squid.conf:ro
-    networks: [backend, egress]
+      - COMMANDS_CHARGING=true               # only the groups you want; see teslamateapi.mdx
+    cap_drop: [NET_RAW]
+    networks: [default, aperture_internal]   # default: it calls Tesla's API for commands
+    # no ports: only containers on aperture_internal can reach it
 
 networks:
-  default: {}                         # TeslaMate's normal network, with internet
-  backend:
-    internal: true                    # no route to the internet
-  egress: {}                          # only the proxy joins this one
+  default: {}                                # TeslaMate's normal network, with internet
+  aperture_internal:
+    name: aperture_internal
+    internal: true                           # no gateway, no NAT
+    ipam:
+      config:
+        - subnet: 172.31.251.0/24            # fixed, so aperture-ts can have a fixed address
+  aperture_egress:
+    name: aperture_egress
+  aperture_ts:
+    name: aperture_ts
+  ntfy_ts:
+    name: ntfy_ts
 
 volumes:
   teslamate-db:
@@ -240,73 +260,71 @@ volumes:
   ntfy-data:
 ```
 
-### The two small config files
+### The config files
 
-`ntfy/serve.json`, the same shape as Aperture's:
+`aperture/hardened/serve.json` (copy it from `deploy/hardened/serve.json`) proxies the tailnet to Aperture on the
+internal network:
 
 ```json
 {
   "TCP": { "443": { "HTTPS": true } },
   "Web": {
     "${TS_CERT_DOMAIN}:443": {
-      "Handlers": { "/": { "Proxy": "http://127.0.0.1:80" } }
+      "Handlers": { "/": { "Proxy": "http://aperture:8080" } }
     }
   }
 }
 ```
 
-`egress-proxy/squid.conf`, which allows HTTPS `CONNECT` to the allowlisted hosts and nothing else:
+`ntfy/serve.json` is the same, with `"Proxy": "http://127.0.0.1:80"`.
 
-```text
-http_port 3128
+`aperture/egress/allowlist.toml` is the proxy's policy. Copy `egress-proxy/allowlist.example.toml` and keep only what
+you use:
 
-acl SSL_ports port 443
-acl CONNECT method CONNECT
-acl allowed dstdomain dcfctracker.com
-acl allowed dstdomain api.anthropic.com
-acl allowed dstdomain your-team.cloudflareaccess.com
-
-http_access allow CONNECT SSL_ports allowed
-http_access deny all
-
-cache deny all
-access_log stdio:/dev/stdout
+```toml
+hosts = [
+  "dcfctracker.com",                # DCFC Tracker key configured
+  "api.anthropic.com",              # the AI provider you selected (keep only one)
+  # "your-team.cloudflareaccess.com", # cloudflare_access mode only
+]
 ```
-
-Keep only the hosts for features you use. Add your AI provider's API host if you pick a different one (see
-[Ion](../features/ion.mdx)).
 
 ## Bring it up
 
 1. Fill in `.env` (see [Environment per service](./environment.mdx)).
-2. Create the folders and files:
+2. Fetch the files and create the folders:
    ```sh
-   mkdir -p aperture/state aperture/tiles aperture/tailscale ntfy egress-proxy
+   git clone https://github.com/__MAIN_REPO__.git aperture/src
+   mkdir -p aperture/state aperture/tiles aperture/hardened aperture/egress ntfy
    sudo chown 65532:65532 aperture/state
-   cp aperture/deploy/tailscale/serve.json aperture/tailscale/serve.json
+   cp aperture/src/deploy/hardened/serve.json aperture/hardened/serve.json
+   cp aperture/src/egress-proxy/allowlist.example.toml aperture/egress/allowlist.toml
    ```
-   Then save `ntfy/serve.json` and `egress-proxy/squid.conf` from above.
-3. Start everything:
+   Then trim `allowlist.toml` and save `ntfy/serve.json`.
+3. Check the allowlist with the proxy itself (exit code 0 means valid):
    ```sh
-   docker compose up -d --build
+   docker run --rm -v "$PWD/aperture/egress/allowlist.toml:/a.toml:ro" \
+     __GHCR__/aperture-egress:latest --check-config --config /a.toml
    ```
-4. Check what each container is attached to:
+4. Start everything:
+   ```sh
+   docker compose up -d
+   ```
+5. Check what each container is attached to:
    ```sh
    docker inspect -f '{{.Name}} {{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' $(docker compose ps -q)
    ```
+   `aperture` must show `aperture_internal` and nothing else.
 
 <Callout type="warn">
-**Moving `database` and `mosquitto` to `backend` only** cuts them off from anything else on `default`. If Home
-Assistant, Node-RED or another tool reads TeslaMate's MQTT, either add it to `backend` or keep `mosquitto` on both
-networks.
+**Other tools that read MQTT.** `mosquitto` stays on `default`, so Home Assistant or Node-RED there keep working.
+If you move them, give them `cap_drop: [NET_RAW]` like `teslamateapi`, so nothing on `aperture_internal` can forge
+traffic from the Tailscale sidecar's address.
 </Callout>
 
-<Callout type="warning">
-**Tailscale and Docker-level lockdown.** `aperture` shares `aperture-ts`'s network namespace, and `aperture-ts`
-needs the internet to reach your tailnet. So in this file Docker cannot stop Aperture from reaching the internet
-directly. The in-app guard still does, and `APERTURE_EGRESS_PROXY` sends its permitted traffic through the proxy.
-If you want Docker itself to enforce the policy, use the [hardened topology](../security/hardened.mdx) with Pangolin
-or Cloudflare, where Aperture sits on internal networks only.
+<Callout type="info">
+If `172.31.251.0/24` is already used on your host, pick another private `/24` and change the subnet, the sidecar's
+`ipv4_address` and `APERTURE_TRUSTED_PROXIES` together.
 </Callout>
 
 ## Read next
@@ -314,3 +332,4 @@ or Cloudflare, where Aperture sits on internal networks only.
 - [Who talks to whom](./connections.mdx): every connection in the diagram, and why.
 - [Environment per service](./environment.mdx): the `.env` file and each service's variables.
 - [TeslaMateApi and the kill switch](./teslamateapi.mdx): car commands, step by step.
+- [Hardened topology](../security/hardened.mdx): proof-it-works commands for this layout.

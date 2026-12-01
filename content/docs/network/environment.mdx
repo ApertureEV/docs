@@ -64,13 +64,14 @@ The variables this stack uses. The full list is in [Environment variables](../re
 | `DATABASE_HOST` / `DATABASE_NAME` | `database` / `teslamate` | |
 | `DATABASE_USER` / `DATABASE_PASS` | `aperture` / `${APERTURE_DB_PASS}` | The least-privilege role |
 | `MQTT_HOST` | `mosquitto` | |
-| `APERTURE_BIND` | `127.0.0.1:8080` | Loopback, inside the sidecar's namespace |
+| `APERTURE_BIND` | `0.0.0.0:8080` | On `aperture_internal` only |
 | `APERTURE_AUTH` | `tailscale` | See [Remote access](../access/index.mdx) for the others |
+| `APERTURE_TRUSTED_PROXIES` | `172.31.251.10/32` | The Tailscale sidecar's fixed address: the only peer whose `Tailscale-User-Login` is trusted |
 | `APERTURE_ALLOWED_USERS` | `you@example.com` | Comma-separated. Second check on top of tailnet ACLs |
-| `APERTURE_EGRESS_PROXY` | `http://egress-proxy:3128` | External calls go only through this proxy. *Next release* |
-| `APERTURE_NOTIFY_URL` | `http://ntfy/<RANDOM_TOPIC>` | Private addresses only. *Next release* |
-| `APERTURE_NOTIFY_TOKEN` | `${APERTURE_NOTIFY_TOKEN}` | Sent as a bearer token to ntfy. *Next release* |
-| `APERTURE_CAR_CONTROL` | unset (off) | See [TeslaMateApi and the kill switch](./teslamateapi.mdx). *Next release* |
+| `APERTURE_EGRESS_PROXY` | `http://aperture-egress:3128` | External calls go only through this proxy |
+| `APERTURE_NOTIFY_URL` | `http://ntfy/<RANDOM_TOPIC>` | Private addresses only |
+| `APERTURE_NOTIFY_TOKEN` | `${APERTURE_NOTIFY_TOKEN}` | Sent as a bearer token to ntfy |
+| `APERTURE_CAR_CONTROL` | unset (off) | See [TeslaMateApi and the kill switch](./teslamateapi.mdx) |
 
 ## aperture-ts and ntfy-ts
 
@@ -81,12 +82,14 @@ The variables this stack uses. The full list is in [Environment variables](../re
 | `TS_SERVE_CONFIG` | `/config/serve.json` |
 | `TS_USERSPACE` | `false` (uses `/dev/net/tun`) |
 
+`aperture-ts` uses `deploy/hardened/serve.json`, which proxies to `http://aperture:8080`.
+
 ## ntfy
 
 | Variable | Value | Notes |
 |---|---|---|
 | `NTFY_BASE_URL` | `https://ntfy.your-tailnet.ts.net` | The URL your phone uses |
-| `NTFY_LISTEN_HTTP` | `:80` | Aperture posts to `http://ntfy:80` on `backend` |
+| `NTFY_LISTEN_HTTP` | `:80` | Aperture posts to `http://ntfy:80` on `aperture_internal` |
 | `NTFY_AUTH_FILE` | `/var/lib/ntfy/user.db` | Turns on access control |
 | `NTFY_AUTH_DEFAULT_ACCESS` | `deny-all` | Nobody can read or write without a login |
 | `NTFY_CACHE_FILE` | `/var/lib/ntfy/cache.db` | Keeps messages for phones that were offline |
@@ -108,9 +111,18 @@ Create the users and the token once ntfy is running. See [Notifications](../feat
 
 <Callout type="error">
 TeslaMateApi holds TeslaMate's `ENCRYPTION_KEY`, so it can use your Tesla token. Never publish its port, keep it on
-`backend`, and always set `API_TOKEN`.
+`aperture_internal`, and always set `API_TOKEN`.
 </Callout>
 
-## egress-proxy
+## aperture-egress
 
-No variables. Its whole policy is `squid.conf`.
+No environment variables. Its whole policy is the read-only allowlist file mounted at
+`/etc/aperture-egress/allowlist.toml`. Flags, all optional:
+
+| Flag | Default | Purpose |
+|---|---|---|
+| `--config PATH` | `/etc/aperture-egress/allowlist.toml` | The allowlist |
+| `--listen ADDR` | `0.0.0.0:3128` | The proxy listener |
+| `--health-listen ADDR` | `127.0.0.1:9091` | `/healthz`, inside the container only |
+| `--check-config` | | Validate the allowlist and exit (`0` valid, `2` invalid) |
+| `--healthcheck` | | Probe `/healthz` and exit; used by the compose healthcheck |

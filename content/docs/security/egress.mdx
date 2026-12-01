@@ -3,27 +3,29 @@ title: "Egress policy"
 description: "Exactly which hosts Aperture may contact, and when."
 ---
 
-<ComingSoon>
-The policy below is enforced in code by the egress guard, which is in review in the
-main repository. Today's release already follows the same rule (DCFC Tracker and Cloudflare keys are its only
-outbound calls), without the connect-time checks.
-</ComingSoon>
-
 **Aperture contacts the internet only for features you switch on, and only the exact host each one needs.** Private
-services such as ntfy and TeslaMateApi are reachable only on your Docker network.
+services such as ntfy, TeslaMateApi and a local AI model are reachable only on your Docker network. The policy is
+enforced in code by <RepoLink path="blob/main/backend/src/egress.rs">`backend/src/egress.rs`</RepoLink>; see
+[The in-app guard](./guard.mdx).
 
 ## The table
 
 | Purpose | Kind | May reach | Active when |
 |---|---|---|---|
 | DCFC Tracker | external | `https://dcfctracker.com` on 443 | A DCFC Tracker key is configured |
-| AI provider (Ion) | external | The selected provider's API host on 443, e.g. `api.anthropic.com` | Ion is enabled and a key is set |
+| AI provider: Anthropic | external | `https://api.anthropic.com` on 443 | Selected for Ion *(Ion: next release)* |
+| AI provider: OpenAI | external | `https://api.openai.com` on 443 | Selected for Ion *(Ion: next release)* |
+| AI provider: Google Gemini | external | `https://generativelanguage.googleapis.com` on 443 | Selected for Ion *(Ion: next release)* |
+| AI provider: Local (Ollama, OpenAI-compatible) | internal | Private addresses on your Docker network | Selected for Ion *(Ion: next release)* |
 | Cloudflare Access keys | external | `https://<team>.cloudflareaccess.com` on 443 | `APERTURE_AUTH=cloudflare_access` |
 | Notifications (ntfy, webhook) | internal | Private addresses on your Docker network | A notification URL is saved |
 | TeslaMateApi | internal | Private addresses on your Docker network | Car control is enabled |
 
 With none of these configured, Aperture makes **no** outbound HTTP calls at all. It only talks to `database` and
 `mosquitto`.
+
+Only the AI provider **selected** in Settings is active. A client for any other provider can't be built, and an
+existing one stops sending as soon as the selection changes. Cloud providers have no configurable base URL.
 
 ### External
 
@@ -39,7 +41,8 @@ Internal clients may reach only private addresses:
 - IPv6 unique-local `fd00::/8`
 
 Docker service names like `ntfy` or `teslamateapi` resolve to these, so `http://ntfy/<topic>` works. A public
-address is refused when you save the URL (`400 egress_blocked`) and again when connecting.
+address is refused when you save the URL (`egress::validate_internal_url`, `400 egress_blocked`) and again on every
+connection. If `TESLAMATEAPI_URL` points at a public address, Aperture refuses to start car control.
 
 ### Always refused
 
@@ -54,45 +57,47 @@ For every client, external or internal:
 
 IPv4-mapped IPv6 addresses are judged by their IPv4 part, so `::ffff:10.0.0.1` counts as private.
 
-## The tailnet flag
-
-Tailscale addresses (`100.64.0.0/10`) are **not** private by the rules above. If your ntfy server runs on another
-machine in your tailnet, allow internal clients to reach tailnet addresses:
-
-```yaml
-      - APERTURE_EGRESS_ALLOW_TAILNET=1
-```
+## Options
 
 | Variable | Default | Effect |
 |---|---|---|
-| `APERTURE_EGRESS_ALLOW_TAILNET` | `0` | `1` lets **internal** clients reach `100.64.0.0/10`. External clients are unaffected |
-| `APERTURE_EGRESS_PROXY` | unset | `http://` or `https://` forward proxy, used only by external clients. Never loopback or metadata |
+| `APERTURE_EGRESS_ALLOW_TAILNET` | `0` | `1` also lets **internal** clients reach Tailscale addresses (`100.64.0.0/10`), e.g. an ntfy server on another tailnet machine. External clients are unaffected |
+| `APERTURE_EGRESS_PROXY` | unset | `http://` or `https://` forward proxy, used only by external clients; internal clients never use a proxy. Never loopback or metadata. See [Hardened topology](./hardened.mdx) |
 
 An invalid value stops Aperture at startup.
 
 ## See it on your instance
 
-At startup Aperture logs one line:
+At startup Aperture logs one line, for example:
 
 ```text
-egress: external=[dcfctracker.com] internal=[] tailnet=off
+egress: external=[dcfctracker.com] internal=[notifications] tailnet=off
 ```
 
-The health endpoint reports the same:
+The health endpoint reports the same, plus the build's [policy fingerprint](./integrity.mdx):
 
 ```sh
-docker compose exec aperture-ts wget -qO- http://127.0.0.1:8080/api/v1/health
+curl -s https://aperture.your-tailnet.ts.net/api/v1/health
 ```
 
 ```json
 {
   "status": "ok",
-  "egress": { "external": ["dcfctracker.com"], "internal_allowed": true, "internal": [], "tailnet": false }
+  "egress": {
+    "external": ["dcfctracker.com"],
+    "internal_allowed": true,
+    "internal": ["notifications"],
+    "tailnet": false,
+    "ai_provider": null,
+    "ai_host": null,
+    "fingerprint": "<64 hex characters>"
+  }
 }
 ```
 
 ## What this does not cover
 
 - **The browser.** It never leaves Aperture's origin anyway: the CSP is `default-src 'self'`.
-- **Other containers.** TeslaMate, TeslaMateApi and the Tailscale sidecar reach the internet on their own. Use the
-  [hardened topology](./hardened.mdx) to make Docker enforce who can go where.
+- **A modified Aperture.** The guard runs inside Aperture. To enforce the policy even against a modified or
+  compromised container, use the [hardened topology](./hardened.mdx), where Docker gives Aperture no internet route.
+- **Other containers.** TeslaMate, TeslaMateApi and the access connector reach the internet on their own.

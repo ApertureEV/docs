@@ -3,43 +3,53 @@ title: "Verifying signed images"
 description: "Check that an image was built from the public source."
 ---
 
-<ComingSoon>
-Published, signed images are planned. Until then, build from source with
-`build: ./aperture`, which needs no signature check. The commands below are placeholders and will be finalised
-with the first signed release.
-</ComingSoon>
+Tagged releases publish signed, multi-arch images (amd64 and arm64) to GitHub Container Registry. They are built by
+<RepoLink path="blob/main/.github/workflows/release.yml">`.github/workflows/release.yml`</RepoLink> and signed with
+[Sigstore cosign](https://docs.sigstore.dev/) **keyless**: the signature is tied to that workflow's GitHub OIDC
+identity, so there is no long-lived key to trust or leak.
 
-Signed images let you check that an image was built by the project's GitHub Actions workflow from the public source,
-and not altered afterwards. Aperture plans to use [Sigstore cosign](https://docs.sigstore.dev/) with keyless
-signing, so there is no long-lived key to trust or leak.
+| Image | Purpose |
+|---|---|
+| `__GHCR__/aperture` | Default, **read-only** build: no car-command code |
+| `__GHCR__/aperture-car-control` | Includes car commands, still off until `APERTURE_CAR_CONTROL=on` |
+| `__GHCR__/aperture-egress` | The allowlist-only egress proxy for the [hardened topology](./hardened.mdx) |
+
+Each image is tagged `<VERSION>` and `latest`, and ships with build provenance and an SBOM. The release notes list
+every digest and the [egress policy fingerprint](./integrity.mdx).
 
 ## 1. Install cosign
 
 ```sh
 brew install cosign        # macOS
-# or see https://docs.sigstore.dev/cosign/system_config/installation/
+# other systems: https://docs.sigstore.dev/cosign/system_config/installation/
 ```
 
 ## 2. Verify the signature
 
-<RepoCode code={"cosign verify {image}:<VERSION> \\\n  --certificate-identity-regexp '^{url}/\\.github/workflows/<RELEASE_WORKFLOW>\\.yml@refs/tags/v' \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com"} />
+```sh
+cosign verify __GHCR__/aperture:<VERSION> \
+  --certificate-identity-regexp '^https://github.com/__MAIN_REPO__/.github/workflows/release.yml@refs/tags/v' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
 
-A successful check prints the verified claims, including the repository and the workflow that signed it. Any other
-output means **do not run the image**.
+Use the same command for `aperture-car-control` and `aperture-egress`. A successful check prints the verified
+claims, including the repository and the workflow that signed it. Anything else means **do not run the image**.
 
 ## 3. Pin the digest
 
-Tags can move. Digests can't. Resolve the tag you verified to its digest and use that in compose:
+Tags can move, digests can't. Compare the digest with the one in the release notes, then use it in compose:
 
-<RepoCode code={"docker buildx imagetools inspect {image}:<VERSION> --format '{{.Manifest.Digest}}'"} />
+```sh
+docker buildx imagetools inspect __GHCR__/aperture:<VERSION> --format '{{json .Manifest}}' | jq -r .digest
+```
 
-<RepoCode code={"  aperture:\n    image: {image}@sha256:<DIGEST>"} />
+```yaml
+  aperture:
+    image: __GHCR__/aperture@sha256:<DIGEST>
+```
 
-## 4. Check the build provenance (optional)
+## 4. Check what you are running
 
-<RepoCode code={"cosign verify-attestation {image}@sha256:<DIGEST> \\\n  --type slsaprovenance \\\n  --certificate-identity-regexp '^{url}/' \\\n  --certificate-oidc-issuer https://token.actions.githubusercontent.com"} />
-
-## Read-only and control-capable images
-
-If both variants are published, they will have different tags. Make sure you verify the one you run, and check
-`car_control_reason` in the health output: a read-only image reports `"not compiled in"`.
+- The **fingerprint** in `/api/v1/health` (`egress.fingerprint`) must match the release notes. See
+  [Integrity lock and fingerprint](./integrity.mdx).
+- The read-only image reports `"car_control_reason": "not compiled in"` in the same health output.

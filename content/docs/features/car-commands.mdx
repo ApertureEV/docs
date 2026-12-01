@@ -3,11 +3,6 @@ title: "Car commands"
 description: "Charging, climate, locks and more, off by default."
 ---
 
-<ComingSoon>
-Car commands are finished and in review in the main repository. Names and
-defaults may still change before release.
-</ComingSoon>
-
 Aperture is **read-only by default**. With car commands turned on, you can start and stop charging, set the charge
 limit, warm up the cabin, lock the doors and more, through [TeslaMateApi](https://github.com/tobiasehlert/teslamateapi).
 
@@ -32,7 +27,7 @@ Turning commands on takes four deliberate steps. They are explained in
 ## Using them
 
 When car control is enabled, the dashboard gets a **Controls** tile with the commands you allowed. It shows nothing
-at all when car control is off.
+at all when car control is off. Settings then shows **Read-only mode**.
 
 1. Tap a command.
 2. A confirmation sheet shows exactly what will be sent. Confirm it.
@@ -65,8 +60,9 @@ not writable).
 
 ## Ion and commands
 
-[Ion](./ion.mdx) can only **propose** a command. It is sent only when you press **Apply** and confirm, and Ion's command
-tools don't exist at all while car control is off.
+[Ion](./ion.mdx) (next release) can only **propose** a command, with its `propose_car_command` tool. The command is sent
+only when you press **Apply**, through the same allowlist, rate limit and audit log, recorded with `via: "agent"`. The
+tool doesn't exist at all unless the image has `car-control` and `APERTURE_CAR_CONTROL=on`.
 
 ## Errors
 

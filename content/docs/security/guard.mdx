@@ -3,10 +3,6 @@ title: "The in-app guard"
 description: "How the egress policy is enforced in code."
 ---
 
-<ComingSoon>
-The guard is in review in the main repository (`backend/src/egress.rs`).
-</ComingSoon>
-
 The [egress policy](./egress.mdx) is not a convention. It is enforced in one module that every outbound HTTP request
 must go through.
 
@@ -16,7 +12,7 @@ There are exactly three constructors:
 
 - `egress::external(Purpose)` for DCFC Tracker and the AI provider
 - `egress::cloudflare_jwks(team)` for Cloudflare Access keys
-- `egress::internal(Purpose)` for ntfy, webhooks and TeslaMateApi
+- `egress::internal(Purpose)` for ntfy, webhooks, TeslaMateApi and a local AI model
 
 `backend/clippy.toml` forbids `reqwest::Client::new`, `Client::builder`, `ClientBuilder::new` and `reqwest::get`
 everywhere else, and the crate turns that lint into a build error. A contributor cannot add a new outbound call
@@ -53,3 +49,10 @@ Use your ntfy container's service name instead. See [Notifications](../features/
 The guard has unit tests for the IP tables, the external allowlist, DNS rebinding with a fake resolver, blocked
 connections, redirects and body caps. Tests reach their mock servers on loopback through a switch that exists only in
 debug builds, so the release image can never reach loopback.
+
+## Guarding the guard
+
+`egress.rs` itself is pinned. Any change to it, or to its allowlist, fails the pre-commit hook and the CI job
+`egress-integrity` until `security/egress.lock` is updated, and CODEOWNERS routes that change to the owner for
+review. The release binary also carries a fingerprint of the policy it was built from. See
+[Integrity lock and fingerprint](./integrity.mdx).

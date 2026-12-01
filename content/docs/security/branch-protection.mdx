@@ -25,7 +25,7 @@ gh api -X PUT repos/<YOUR_USER>/<YOUR_FORK>/branches/main/protection \
   -H "Accept: application/vnd.github+json" \
   --input - <<'JSON'
 {
-  "required_status_checks": { "strict": true, "contexts": ["gitleaks"] },
+  "required_status_checks": { "strict": true, "contexts": ["gitleaks", "egress-integrity"] },
   "enforce_admins": true,
   "required_pull_request_reviews": { "required_approving_review_count": 0 },
   "restrictions": null,
@@ -38,7 +38,8 @@ JSON
 gh api -X POST repos/<YOUR_USER>/<YOUR_FORK>/branches/main/protection/required_signatures
 ```
 
-Add the names of your other workflow jobs to `contexts` once they have run at least once.
+`gitleaks` and `egress-integrity` are the job names in the main repo's `secrets.yml` and `egress-integrity.yml`. Add
+your other jobs (for example `test` from `egress-proxy.yml`) once they have run at least once.
 
 ## Repository settings
 
@@ -50,26 +51,28 @@ Add the names of your other workflow jobs to `contexts` once they have run at le
 
 ## Watch the security-sensitive paths
 
-Add a `CODEOWNERS` file so changes here always need your review:
+The main repo already ships <RepoLink path="blob/main/.github/CODEOWNERS">`.github/CODEOWNERS`</RepoLink>. Replace the owner with
+your own account so changes to these paths always need your review:
 
 ```text
-/backend/src/egress.rs      @<YOUR_USER>
-/backend/clippy.toml        @<YOUR_USER>
-/backend/src/auth.rs        @<YOUR_USER>
-/backend/src/proxy_auth.rs  @<YOUR_USER>
-/backend/src/cf_access.rs   @<YOUR_USER>
-/backend/src/control/       @<YOUR_USER>
-/deploy/                    @<YOUR_USER>
-/Dockerfile                 @<YOUR_USER>
-/.github/                   @<YOUR_USER>
-/.gitleaks.toml             @<YOUR_USER>
+/backend/src/egress.rs           @<YOUR_USER>
+/backend/build.rs                @<YOUR_USER>
+/backend/clippy.toml             @<YOUR_USER>
+/security/                       @<YOUR_USER>
+/scripts/check-egress-lock.sh    @<YOUR_USER>
+/.githooks/                      @<YOUR_USER>
+/.github/workflows/              @<YOUR_USER>
+/.github/CODEOWNERS              @<YOUR_USER>
+/egress-proxy/                   @<YOUR_USER>
+/deploy/hardened/                @<YOUR_USER>
 ```
 
 Then turn on *Require review from Code Owners* in the branch rule.
 
 ## Keep the secret scanner on
 
-The main repository ships a gitleaks pre-commit hook and a CI workflow. Keep both in your fork:
+The main repository ships a pre-commit hook (gitleaks plus the [egress lock check](./integrity.mdx)) and CI
+workflows that run the pinned, checksum-verified gitleaks CLI. Keep them in your fork:
 
 ```sh
 brew install gitleaks
