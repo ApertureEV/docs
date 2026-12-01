@@ -1,0 +1,92 @@
+---
+title: "Basic install (less isolated)"
+description: "One Aperture container and a Tailscale sidecar, without the egress proxy."
+---
+
+<Callout type="warn" title="Less isolated than the recommended install">
+Use the [recommended install](./setup.mdx) unless you have a reason not to. In the basic install Aperture has a
+normal internet route, so only its in-code guard limits what it contacts. If the image or container were ever
+compromised, nothing at the network level would stop it from sending your API keys or TeslaMate data anywhere.
+</Callout>
+
+The basic install is one Aperture container plus a Tailscale sidecar, and **no egress proxy**. Aperture joins
+TeslaMate's own Docker network. The files are in the main repo under
+<RepoLink path="tree/main/deploy/basic">`deploy/basic/`</RepoLink>.
+
+| | Recommended | Basic |
+|---|---|---|
+| Containers | `aperture`, `aperture-egress`, one connector | `aperture`, Tailscale sidecar |
+| Aperture's internet route | None, only through the allowlist proxy | Yes, through TeslaMate's network |
+| Egress policy enforced by | The network **and** the code | The code only ([the in-app guard](../security/guard.mdx)) |
+| Access methods | Tailscale, Pangolin, Cloudflare | Tailscale |
+| Changes in the TeslaMate folder | One override file | None |
+
+The container itself is hardened the same way: read-only root, all capabilities dropped, `no-new-privileges`, uid
+65532, distroless. Aperture shares the sidecar's network namespace and binds `127.0.0.1:8080`, so `tailscale serve`
+is the only way in.
+
+```text
+ your device ──tailnet──▶ aperture-ts: tailscale serve :443 ──▶ 127.0.0.1:8080 aperture
+                               │  (shared network namespace)
+                               └── TeslaMate's network: database, mosquitto, and the internet
+```
+
+## Install
+
+<Steps>
+<Step>
+
+### Get the files
+
+```sh
+git clone https://github.com/__MAIN_REPO__.git aperture
+cd aperture/deploy/basic
+cp .env.example .env && chmod 600 .env
+mkdir -p state tiles && sudo chown 65532:65532 state && sudo chmod 700 state
+```
+
+</Step>
+<Step>
+
+### Fill in `.env`
+
+| Variable | Value |
+|---|---|
+| `APERTURE_VERSION` | A release version without the `v`. Never `latest` |
+| `APERTURE_DB_PASS` | A new password for Aperture's database role |
+| `APERTURE_ALLOWED_USERS` | Your tailnet login(s) |
+| `TS_AUTHKEY` | A Tailscale auth key (**Settings → Keys**) |
+| `TESLAMATE_NETWORK` | TeslaMate's network, from `docker network ls` (usually `<folder>_default`) |
+
+</Step>
+<Step>
+
+### Create the database role
+
+In your TeslaMate folder:
+
+```sh
+docker compose exec -T database psql -U teslamate teslamate \
+  -v pw="'<APERTURE_DB_PASSWORD>'" < /path/to/aperture/deploy/sql/aperture-role.sql
+```
+
+</Step>
+<Step>
+
+### Start
+
+Back in `aperture/deploy/basic`:
+
+```sh
+docker compose up -d
+```
+
+Open `https://aperture.your-tailnet.ts.net`.
+
+</Step>
+</Steps>
+
+## Moving to the recommended install
+
+Run `docker compose down` in `deploy/basic`, then follow the [recommended install](./setup.mdx). Move your `state/`
+folder across as is: it holds the keys you entered in Settings.

@@ -8,18 +8,22 @@ it.
 
 | Page | Answers |
 |---|---|
+| [Security model](./threat-model.mdx) | What is protected, from whom, and what isn't? |
+| [Egress proxy and allowlist](./hardened.mdx) | How does the recommended install keep Aperture offline? |
+| [Verify your lockdown](./verify-lockdown.mdx) | How do I prove it? |
 | [Egress policy](./egress.mdx) | Which hosts may Aperture contact, and when? |
 | [Ultra Secure Mode](./ultra-secure.mdx) | How do I switch off all internet access and car control, for good? |
 | [The in-app guard](./guard.mdx) | How is that policy enforced in code? |
 | [Integrity lock and fingerprint](./integrity.mdx) | Is my instance running the configuration I think it is? |
 | [Verifying signed images](./cosign.mdx) | Is this image really built from the public source? |
-| [Hardened topology](./hardened.mdx) | How do I make Docker enforce the policy too, and test it? |
 | [Branch protection for forks](./branch-protection.mdx) | I run my own fork. How do I keep it trustworthy? |
 | [Secrets handling](./secrets.mdx) | Where does each key live, and who can see it? |
 
 ## Defaults in one list
 
 - No host ports. Reachable only through your chosen edge.
+- No internet route for the container that holds your keys: outbound goes only through the allowlist-only
+  [egress proxy](./hardened.mdx), as end-to-end-encrypted TLS tunnels.
 - `default-src 'self'` CSP. The browser talks to Aperture only.
 - No outbound connections unless you configure a feature that needs one, and none at all in
   [Ultra Secure Mode](./ultra-secure.mdx).

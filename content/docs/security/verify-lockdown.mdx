@@ -1,0 +1,135 @@
+---
+title: "Verify your lockdown"
+description: "Prove that Aperture has no internet route and that the egress proxy only lets allowlisted hosts through."
+---
+
+Run these checks after the [recommended install](../getting-started/setup.mdx), and again after you change the
+allowlist or upgrade. They take about five minutes.
+
+Aperture's image has no shell, so `docker compose exec aperture sh` doesn't work. Instead, start a throwaway curl
+container on the same internal network: it gets **exactly** the network access Aperture has.
+
+Run everything in the Aperture folder (`aperture/deploy/compose`), with `COMPOSE_FILE` set in `.env` or the `-f`
+flags you used to start it.
+
+```sh
+CURL="docker run --rm --network aperture_internal curlimages/curl:8.11.1 -sS -m 10"
+```
+
+<Steps>
+<Step>
+
+### The network is internal, and Aperture is only on it
+
+```sh
+docker network inspect -f '{{.Internal}}' aperture_internal
+# true
+docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q aperture)"
+# aperture_internal
+```
+
+</Step>
+<Step>
+
+### No direct internet
+
+Both must fail:
+
+```sh
+$CURL https://example.com            # Could not resolve host
+$CURL https://1.1.1.1                # timeout / Network is unreachable
+```
+
+</Step>
+<Step>
+
+### The proxy refuses hosts that aren't allowlisted
+
+```sh
+$CURL -x http://aperture-egress:3128 https://example.com
+# CONNECT tunnel failed, response 403
+```
+
+</Step>
+<Step>
+
+### …and plain HTTP, other ports, and a mismatched SNI
+
+```sh
+$CURL -x http://aperture-egress:3128 http://dcfctracker.com/          # 405
+$CURL -x http://aperture-egress:3128 https://dcfctracker.com:8443/    # CONNECT ... 403
+$CURL -x http://aperture-egress:3128 --connect-to example.com:443:dcfctracker.com:443 https://example.com/
+# TLS handshake fails (sni_mismatch)
+```
+
+The last one asks the proxy for an allowed host but sends a different name in the TLS handshake. The proxy closes
+the connection.
+
+</Step>
+<Step>
+
+### An allowlisted host works
+
+Use a host that is in **your** allowlist:
+
+```sh
+$CURL -x http://aperture-egress:3128 -o /dev/null -w '%{http_code}\n' https://dcfctracker.com/
+# an HTTP status from that host, e.g. 200 or 30x
+```
+
+</Step>
+<Step>
+
+### Decisions are logged, payloads never
+
+```sh
+docker compose logs aperture-egress | tail
+# ts=... event=tunnel decision=deny reason=not_allowlisted ... host=example.com
+# ts=... event=tunnel decision=allow reason=closed ... host=dcfctracker.com bytes_up=... bytes_down=...
+```
+
+</Step>
+<Step>
+
+### Identity headers only count from the access connector
+
+Tailscale and Pangolin modes:
+
+```sh
+$CURL -o /dev/null -w '%{http_code}\n' -H 'Tailscale-User-Login: you@example.com' \
+  http://aperture:8080/api/v1/auth/me
+# 401
+```
+
+In Cloudflare mode the same request gets 401 too, because there is no signed Access token.
+
+</Step>
+<Step>
+
+### Aperture agrees
+
+`egress.external` in `/api/v1/health` (open it in the browser, signed in) lists the same hosts as your allowlist,
+or fewer, and `egress.fingerprint` matches the release notes ([Integrity lock](./integrity.mdx)).
+
+</Step>
+</Steps>
+
+## Also check the host
+
+Docker still gives the internal bridge an address on the host (`172.31.251.1` by default). Host services that
+listen on all interfaces may answer there:
+
+```sh
+$CURL http://172.31.251.1:<port>/
+```
+
+If one answers, bind that service to a specific interface or add a host firewall rule.
+
+## If a check fails
+
+| Symptom | Likely cause |
+|---|---|
+| `Internal` is `false` | `aperture_internal` was created by hand or by an older setup. Stop everything, `docker network rm aperture_internal`, and start Aperture's project again |
+| Aperture shows more than one network | An extra `networks:` entry for `aperture` in an override file. Remove it |
+| `example.com` resolves | Docker Engine older than 26 still answers DNS on internal networks. The connection itself must still fail; upgrade Docker to close the DNS side channel |
+| An allowlisted host gets 403 | It isn't in `allowlist.toml`, or the proxy wasn't restarted after the edit (`docker compose restart aperture-egress`) |

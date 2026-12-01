@@ -33,7 +33,7 @@ system, and is about 20 MB.
 | **Mosquitto** (`mosquitto`) | Aperture subscribes to `teslamate/cars/+/#` and streams live state to the browser. |
 | **Aperture** | Serves the UI and the API. Never runs DDL on TeslaMate's schema, never touches the `tokens` table. |
 | **Edge** | `tailscale serve`, Pangolin's `newt` or `cloudflared`. Terminates the connection from your device. |
-| **Optional** | `ntfy` for notifications, `teslamateapi` for car commands, and `aperture-egress`, the allowlist-only proxy of the [hardened topology](../security/hardened.mdx). See [The Docker network](../network/index.mdx). |
+| **Optional** | `ntfy` for notifications and `teslamateapi` for car commands. (`aperture-egress`, the allowlist-only [egress proxy](../security/hardened.mdx), is part of the recommended install.) See [The Docker network](../network/index.mdx). |
 
 ## Inside the backend
 

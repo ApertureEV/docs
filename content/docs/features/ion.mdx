@@ -50,7 +50,7 @@ side, and those calls are priced at the fallback model's rate.
   another model ID.
 - **Local** uses the internal client: its URL (for example `http://ollama:11434`) is checked with
   `egress::validate_internal_url` when you save it, and a public URL is refused with `egress_blocked`. Put the model
-  server on `aperture_internal` in the [hardened topology](../security/hardened.mdx). With
+  server on `aperture_internal` in the [recommended install](../getting-started/setup.mdx). With
   `APERTURE_EGRESS_ALLOW_TAILNET=1` it may also be a tailnet address (`100.64.0.0/10`).
 - Cloud providers use HTTPS on port 443 only, and go through `APERTURE_EGRESS_PROXY` when it is set. The local
   provider never uses the proxy.
@@ -61,7 +61,7 @@ side, and those calls are priced at the fallback model's rate.
 A local model keeps every question, answer and tool result on your own hardware.
 </Callout>
 
-If you use the [hardened topology](../security/hardened.mdx), keep only your provider's host in the
+In the [recommended install](../getting-started/setup.mdx), keep only your provider's host in the
 `aperture-egress` allowlist. A local model needs no allowlist entry.
 
 ## Set it up
@@ -85,7 +85,7 @@ Pick the **provider** and **model**. For Local, enter the server's URL on your D
 
 ### Save the key
 
-Paste the key and save. It is written to `aperture/state/secrets.env` (mode `0600`), never to the database or the
+Paste the key and save. It is written to `aperture/deploy/compose/state/secrets.env` (mode `0600`), never to the database or the
 logs, and never returned by the API; Settings shows only its last four characters. Prefer the environment? These win over Settings and show as
 read-only there:
 

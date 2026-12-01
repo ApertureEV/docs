@@ -28,7 +28,7 @@ Aperture contacts the internet only for features you switch on, and only the exa
 
 Notifications (ntfy or a webhook) and TeslaMateApi stay on your private Docker network and never reach the internet.
 The policy is enforced in code, pinned by an [integrity lock](../security/integrity.mdx), and can be enforced by Docker
-too with the [hardened topology](../security/hardened.mdx). Out of the
+too with the [egress proxy](../security/hardened.mdx) of the recommended install. Out of the
 box, with no optional feature configured, Aperture makes **no** outbound calls. See the full
 [egress policy](../security/egress.mdx). To switch all of it off for good, use
 [Ultra Secure Mode](../security/ultra-secure.mdx).

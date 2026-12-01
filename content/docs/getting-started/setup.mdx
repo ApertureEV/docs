@@ -1,68 +1,208 @@
 ---
-title: "Initial setup"
-description: "Add Aperture to an existing TeslaMate stack in about ten minutes."
+title: "Install (recommended, hardened)"
+description: "Run Aperture next to TeslaMate with no internet route of its own, behind Tailscale, Pangolin or Cloudflare."
 ---
 
-This guide adds Aperture to an existing TeslaMate stack. It takes about ten minutes. The examples use Tailscale;
-step 5 has a tab for Pangolin and Cloudflare too.
+This is the default way to run Aperture. It takes about ten minutes.
 
-All commands run in your **TeslaMate folder**, the one that holds TeslaMate's `docker-compose.yml`.
+- **The Aperture container holds your API keys and is offline.** It sits only on `aperture_internal`, a Docker
+  network with no route to the internet.
+- **Outbound traffic goes only through `aperture-egress`**, a separate proxy that passes end-to-end-encrypted TLS
+  tunnels to the hosts in a read-only allowlist. It never sees your keys or the payloads.
+- **Inbound, your access method** (Tailscale, Pangolin or Cloudflare) reaches only the web UI, after you sign in.
+  No host ports are published.
+
+Why it is built this way: [Security model](../security/threat-model.mdx). The files live in the main repo under
+<RepoLink path="tree/main/deploy/compose">`deploy/compose/`</RepoLink>.
+
+```text
+            internet                                   ▲ tailnet / Pangolin / Cloudflare
+               ▲                                        │
+        aperture-egress                     tailscale | newt | cloudflared   (one overlay)
+   (CONNECT :443, allowlist, SNI)                       │
+               │                                        │
+  ─────────────┴──────── aperture_internal (internal: true) ─┴──────────────────────
+        aperture (keys)     TeslaMate database     mosquitto     [ntfy] [teslamateapi]
+```
+
+TeslaMate keeps running as its own compose project. Aperture is a second project next to it, made of one base file
+and **one overlay** for your access method, combined the standard Compose way:
+`docker compose -f compose.yml -f compose.<method>.yml`.
+
+| File | What it does |
+|---|---|
+| `compose.yml` | The base: `aperture`, `aperture-egress` and the two networks |
+| `compose.tailscale.yml` + `serve.json` | Tailscale sidecar with `tailscale serve` |
+| `compose.pangolin.yml` | Pangolin's `newt` connector |
+| `compose.cloudflare.yml` | `cloudflared` for Cloudflare Tunnel + Access |
+| `teslamate.override.yml` | Goes into your TeslaMate folder: puts `database` and `mosquitto` on `aperture_internal` |
+| `.env.example` | Every variable, placeholders only |
 
 <Steps>
 
 <Step>
 
-## Clone Aperture
+## Get the files
 
 ```sh
-cd /path/to/teslamate
 git clone https://github.com/__MAIN_REPO__.git aperture
+cd aperture/deploy/compose
+cp .env.example .env && chmod 600 .env
+cp ../../egress-proxy/allowlist.example.toml allowlist.toml
+mkdir -p state tiles
+sudo chown 65532:65532 state && sudo chmod 700 state
 ```
 
-</Step>
-
-<Step>
-
-## Create the state folder
-
-Aperture keeps keys you enter in Settings in `aperture/state/secrets.env`. The container runs as uid `65532`, so
-that user must own the folder.
-
-```sh
-mkdir -p aperture/state aperture/tiles aperture/tailscale
-sudo chown 65532:65532 aperture/state
-chmod 700 aperture/state
-```
+From here on, **"the Aperture folder"** means `aperture/deploy/compose`. The container runs as uid `65532`, so that
+user must own `state/`.
 
 <Callout type="warn">
-`aperture/state/` holds secrets. It is gitignored in the Aperture repo. Never commit it, and back it up privately.
-See [Backups](./backups.mdx).
+`state/` holds secrets: keys you enter in Settings are written to `state/secrets.env`. It is gitignored. Never
+commit it, and back it up privately. See [Backups](./backups.mdx).
 </Callout>
 
 </Step>
 
 <Step>
 
-## Create a least-privilege database role
+## Fill in `.env`
 
-Aperture does not use TeslaMate's database owner. It gets its own `aperture` role that can read TeslaMate's tables,
-can write only geofences and charge costs, and cannot read the encrypted Tesla tokens.
+Open `.env` and set at least:
 
-1. Generate a password:
+| Variable | Value |
+|---|---|
+| `APERTURE_VERSION` | A release version without the `v`, from the [changelog](/changelog/). Never `latest` |
+| `APERTURE_DB_PASS` | A new password for Aperture's database role, e.g. from `openssl rand -hex 24` |
+| `APERTURE_ALLOWED_USERS` | Your sign-in email(s), comma separated |
+
+Then the variables for your access method (next step). For a stronger pin than a tag, add the digest from the
+release notes to the `image:` lines: `__GHCR__/aperture:<VERSION>@sha256:<digest>`, and
+[verify the signature](../security/cosign.mdx).
+
+</Step>
+
+<Step>
+
+## Trim the allowlist
+
+`allowlist.toml` is the proxy's whole world: a host that isn't listed can't be reached, whatever Aperture asks for.
+Delete every host for a feature you don't use.
+
+| Keep | When |
+|---|---|
+| `dcfctracker.com` | A DCFC Tracker key is configured |
+| One of `api.anthropic.com`, `api.openai.com`, `generativelanguage.googleapis.com` | That AI provider is selected for Ion |
+| `your-team.cloudflareaccess.com` (replace the `*.` wildcard) | Cloudflare access only |
+| `vpic.nhtsa.dot.gov`, `api.nhtsa.gov`, `api.eia.gov`, `www.ecb.europa.eu` | That opt-in data source is switched on |
+| One Tesla Fleet provider's hosts | That [Tesla connection](../features/tesla-connection.mdx) is selected |
+
+The list can't be empty: the proxy fails closed and won't start. Using no online feature at all? Keep one entry and
+set `APERTURE_ULTRA_SECURE=on` ([Ultra Secure Mode](../security/ultra-secure.mdx)). Check the file with the proxy
+itself (exit code `0` means valid):
+
+```sh
+docker run --rm -v "$PWD/allowlist.toml:/a.toml:ro" \
+  __GHCR__/aperture-egress:<VERSION> --check-config --config /a.toml
+```
+
+More detail: [Egress proxy and allowlist](../security/hardened.mdx).
+
+</Step>
+
+<Step>
+
+## Start Aperture with one access overlay
+
+<Tabs items={['Tailscale', 'Pangolin', 'Cloudflare']}>
+<Tab value="Tailscale">
+
+1. In the Tailscale admin console, make sure **MagicDNS** and **HTTPS Certificates** are on, then create an auth key
+   (**Settings → Keys → Generate auth key**).
+2. Set it in `.env`: `TS_AUTHKEY=<TS_AUTHKEY>`.
+3. Start:
    ```sh
-   openssl rand -hex 24
+   docker compose -f compose.yml -f compose.tailscale.yml up -d
    ```
-2. Create the role (paste the password between the inner single quotes):
+
+The sidecar joins your tailnet as `aperture` and has the fixed address `172.31.251.10` on `aperture_internal`.
+Aperture accepts the `Tailscale-User-Login` header only from that address. Details: [Tailscale](../access/tailscale.mdx).
+
+</Tab>
+<Tab value="Pangolin">
+
+1. In the Pangolin dashboard, **Sites → Add site → Newt**. Copy the endpoint, ID and secret.
+2. Set in `.env`: `PANGOLIN_ENDPOINT`, `NEWT_ID`, `NEWT_SECRET`, and `APERTURE_PROXY_SECRET` from
+   `openssl rand -hex 32`.
+3. Start:
+   ```sh
+   docker compose -f compose.yml -f compose.pangolin.yml up -d
+   ```
+4. Create the resource (target `http://aperture:8080`, Platform SSO on, custom header
+   `X-Aperture-Proxy-Secret`) as described in [Pangolin](../access/pangolin.mdx#step-by-step).
+
+newt has the fixed address `172.31.251.11`. Aperture trusts identity headers only from it **and** with the secret.
+
+</Tab>
+<Tab value="Cloudflare">
+
+1. Create the tunnel and the Access application as described in [Cloudflare Tunnel + Access](../access/cloudflare.mdx#step-by-step).
+   The tunnel's public hostname points at `http://aperture:8080`.
+2. Set in `.env`: `TUNNEL_TOKEN`, `APERTURE_CF_TEAM_DOMAIN`, `APERTURE_CF_AUD`.
+3. Put your exact team domain in `allowlist.toml`: Aperture fetches Access's signing keys through the proxy.
+4. Start:
+   ```sh
+   docker compose -f compose.yml -f compose.cloudflare.yml up -d
+   ```
+
+Aperture verifies the Access JWT on every request, so no address needs to be trusted.
+
+</Tab>
+</Tabs>
+
+This also creates `aperture_internal`. Use exactly **one** overlay: without one, Aperture refuses to start.
+
+<Callout type="idea">
+Tired of typing the file list? Add `COMPOSE_FILE=compose.yml:compose.tailscale.yml` to `.env`. Then plain
+`docker compose up -d`, `ps` and `logs` use both files.
+</Callout>
+
+</Step>
+
+<Step>
+
+## Connect TeslaMate
+
+In your **TeslaMate folder**:
+
+1. Put `database` and `mosquitto` on `aperture_internal` too. They stay on TeslaMate's own network as well, and the
+   `teslamate` container itself never joins:
+   ```sh
+   cp /path/to/aperture/deploy/compose/teslamate.override.yml docker-compose.override.yml
+   ```
+   Compose merges `docker-compose.override.yml` automatically. Already have one? Merge these lines into it:
+   ```yaml
+   services:
+     database:
+       networks: [default, aperture_internal]
+     mosquitto:
+       networks: [default, aperture_internal]
+   networks:
+     aperture_internal:
+       external: true
+   ```
+2. Create Aperture's least-privilege database role, with the password from `APERTURE_DB_PASS`:
    ```sh
    docker compose exec -T database psql -U teslamate teslamate \
-     -v pw="'<APERTURE_DB_PASSWORD>'" < aperture/deploy/sql/aperture-role.sql
+     -v pw="'<APERTURE_DB_PASSWORD>'" < /path/to/aperture/deploy/sql/aperture-role.sql
    ```
-3. Add the same password to TeslaMate's `.env` file:
+3. Apply it:
    ```sh
-   echo 'APERTURE_DB_PASS=<APERTURE_DB_PASSWORD>' >> .env
+   docker compose up -d
    ```
 
-What the role can do:
+Aperture starts without the database and connects as soon as it is reachable.
+
+What the database role can do:
 
 | Permission | Why |
 |---|---|
@@ -72,171 +212,47 @@ What the role can do:
 | `UPDATE (start_geofence_id, end_geofence_id)` on `drives` | Reassign geofences |
 | Owner of schema `aperture` | Aperture's own settings, price suggestions and logs |
 
-</Step>
-
-<Step>
-
-## Add the services to your compose file
-
-Open TeslaMate's `docker-compose.yml` and add these two services. `aperture-ts` is a Tailscale sidecar. Aperture
-shares its network namespace and listens on `127.0.0.1`, so the tailnet is the only way in.
-
-```yaml
-services:
-  # ... teslamate, database, grafana, mosquitto stay as they are ...
-
-  aperture-ts:
-    image: tailscale/tailscale:stable
-    hostname: aperture
-    restart: unless-stopped
-    environment:
-      - TS_AUTHKEY=${TS_AUTHKEY}
-      - TS_STATE_DIR=/var/lib/tailscale
-      - TS_SERVE_CONFIG=/config/serve.json
-      - TS_USERSPACE=false
-    volumes:
-      - aperture-ts-state:/var/lib/tailscale
-      - ./aperture/tailscale/serve.json:/config/serve.json:ro
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    cap_add: [NET_ADMIN, SYS_MODULE]
-
-  aperture:
-    image: __GHCR__/aperture:latest   # signed, read-only; or: build: ./aperture
-    restart: unless-stopped
-    network_mode: service:aperture-ts
-    depends_on: [aperture-ts, database, mosquitto]
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    environment:
-      - DATABASE_HOST=database
-      - DATABASE_NAME=teslamate
-      - DATABASE_USER=aperture
-      - DATABASE_PASS=${APERTURE_DB_PASS}
-      - MQTT_HOST=mosquitto
-      - APERTURE_BIND=127.0.0.1:8080
-      - APERTURE_AUTH=tailscale
-      # - APERTURE_ALLOWED_USERS=you@example.com
-    volumes:
-      - ./aperture/tiles:/data/tiles:ro
-      - ./aperture/state:/data/state
-
-volumes:
-  aperture-ts-state:
-```
-
 <Callout type="idea">
-If your Mosquitto broker requires a login, add `MQTT_USERNAME` and `MQTT_PASSWORD`. If TeslaMate uses
-`MQTT_NAMESPACE`, set the same value for Aperture. See [Environment variables](../reference/env.mdx).
+If your Mosquitto broker requires a login, or TeslaMate uses `MQTT_NAMESPACE`, add `MQTT_USERNAME`,
+`MQTT_PASSWORD` or `MQTT_NAMESPACE` to the `aperture` service. Different service names than `database` and
+`mosquitto`? Set `TESLAMATE_DB_HOST` and `TESLAMATE_MQTT_HOST` in `.env`. See [Environment variables](../reference/env.mdx).
 </Callout>
 
 </Step>
 
 <Step>
 
-## Connect your way in
+## Check it
 
-Pick the edge you chose in [Choose your path](../access/index.mdx). The services in the previous step are the
-Tailscale variant; the other tabs say what changes.
-
-<Tabs items={['Tailscale', 'Pangolin', 'Cloudflare']}>
-<Tab value="Tailscale">
-
-1. Copy the serve config:
+1. In the Aperture folder, all services should be up and `aperture-egress` healthy:
    ```sh
-   cp aperture/deploy/tailscale/serve.json aperture/tailscale/serve.json
+   docker compose -f compose.yml -f compose.tailscale.yml ps
+   docker compose -f compose.yml -f compose.tailscale.yml logs --tail 50 aperture
    ```
-2. In the Tailscale admin console, create an auth key (**Settings → Keys → Generate auth key**). Tag it if you use
-   ACL tags.
-3. Add it to `.env`:
-   ```sh
-   echo 'TS_AUTHKEY=<TS_AUTHKEY>' >> .env
-   ```
-
-More detail, including the user allowlist, is on the [Tailscale](../access/tailscale.mdx) page.
-
-</Tab>
-<Tab value="Pangolin">
-
-Skip the `aperture-ts` and `aperture` services above. Use `aperture/deploy/pangolin/docker-compose.yml` instead,
-which runs `newt` next to Aperture:
-
-```sh
-cd aperture/deploy/pangolin
-cp .env.example .env && chmod 600 .env
-openssl rand -hex 32        # paste as APERTURE_PROXY_SECRET
-```
-
-Aperture runs with `APERTURE_AUTH=pangolin`, `APERTURE_BIND=0.0.0.0:8080` and `APERTURE_TRUSTED_PROXIES=172.31.250.2/32`.
-Follow [Pangolin](../access/pangolin.mdx) for the site and resource settings.
-
-</Tab>
-<Tab value="Cloudflare">
-
-Skip the `aperture-ts` and `aperture` services above. Use `aperture/deploy/cloudflare/docker-compose.yml` instead,
-which runs `cloudflared` next to Aperture:
-
-```sh
-cd aperture/deploy/cloudflare
-cp .env.example .env && chmod 600 .env
-```
-
-Aperture runs with `APERTURE_AUTH=cloudflare_access`, `APERTURE_CF_TEAM_DOMAIN=your-team.cloudflareaccess.com` and
-`APERTURE_CF_AUD=<AUD_TAG>`. Follow [Cloudflare Tunnel + Access](../access/cloudflare.mdx) for the tunnel and the
-Access application.
-
-</Tab>
-</Tabs>
-
-</Step>
-
-<Step>
-
-## First run
-
-```sh
-docker compose up -d aperture aperture-ts
-```
-
-This pulls the signed, read-only image. Pin a version for production and [verify it](../security/cosign.mdx).
-Building from source instead (`build: ./aperture`, then `docker compose up -d --build`) compiles the Rust backend and
-the React front end and takes a few minutes.
-
-<Callout type="idea">
-Want Docker itself to enforce the egress policy, so Aperture has no internet route at all? Use the
-[hardened topology](../security/hardened.mdx) instead of these two services. It works with all three access modes.
-</Callout>
-
-</Step>
-
-<Step>
-
-## Verify it is healthy
-
-1. Check the logs:
-   ```sh
-   docker compose logs --tail 50 aperture
-   ```
-   You should see the listen address, `auth=tailscale`, a database connection and an MQTT subscription. You should
-   **not** see any password or key.
-2. Ask the health endpoint from inside the sidecar:
-   ```sh
-   docker compose exec aperture-ts wget -qO- http://127.0.0.1:8080/api/v1/health
-   ```
-   Expect:
-   ```json
-   {"status":"ok","db":true,"mqtt":true,"teslamate_schema_version":"…","version":"…"}
-   ```
-   `"status":"degraded"` means the database or MQTT is not reachable. Check the host names and the password.
-3. Open `https://aperture.your-tailnet.ts.net` on a device in your tailnet. You land straight on the dashboard.
+   The log shows the listen address, the auth mode, a database connection, an MQTT subscription and an `egress:` line
+   with the proxy. It never shows a password or key.
+2. Open `https://aperture.your-tailnet.ts.net` (or your Pangolin / Cloudflare hostname), sign in, and you land on
+   the dashboard.
+3. Prove the lockdown: [Verify your lockdown](../security/verify-lockdown.mdx) takes five minutes.
 
 </Step>
 
 </Steps>
 
+## Hardening in the files
+
+| Container | Networks | Hardening |
+|---|---|---|
+| `aperture` | `aperture_internal` only | Read-only root, all capabilities dropped, `no-new-privileges`, uid 65532, distroless (no shell); only `state/` is writable |
+| `aperture-egress` | `aperture_internal` + `aperture_egress` | The same, plus memory and process limits, allowlist mounted read-only, healthcheck |
+| Tailscale sidecar | `aperture_ts` + `aperture_internal` | `NET_ADMIN` only (for the tailnet interface), `no-new-privileges`, healthcheck |
+| newt | `aperture_newt` + `aperture_internal` | No `NET_RAW`, `no-new-privileges` |
+| cloudflared | `aperture_cf` + `aperture_internal` | All capabilities dropped, `no-new-privileges`, healthcheck |
+
+Don't want the proxy? The [basic install](./basic-install.mdx) is one container, but less isolated.
+
 ## Next steps
 
-- Add a [street basemap](../features/drives-heatmap.mdx#offline-maps).
+- Add a [street basemap](../features/drives-heatmap.mdx#offline-maps) in `tiles/`.
 - Set your currency in **Settings**, then check [charging costs](../features/charging.mdx).
-- Read the [security overview](../security/index.mdx) and lock things down further if you like.
+- Read the [security model](../security/threat-model.mdx).

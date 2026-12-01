@@ -1,12 +1,13 @@
 ---
-title: "Hardened topology"
-description: "Make Docker enforce the egress policy too, and test it."
+title: "Egress proxy and allowlist"
+description: "How the recommended install keeps Aperture offline, and how to tune the proxy's allowlist."
 ---
 
-The [in-app guard](./guard.mdx) limits what Aperture *chooses* to contact. The hardened topology limits what it
-*can* contact, at the Docker network level, so the policy still holds if the Aperture image or binary were modified
-or compromised. It ships in the main repo as <RepoLink path="tree/main/deploy/hardened">`deploy/hardened/`</RepoLink>
-and works with all three access modes.
+The [in-app guard](./guard.mdx) limits what Aperture *chooses* to contact. The recommended install also limits what
+it *can* contact, at the Docker network level, so the policy still holds if the Aperture image or binary were
+modified or compromised. This used to be an optional "hardened topology"; it is now the default, in
+<RepoLink path="tree/main/deploy/compose">`deploy/compose/`</RepoLink>. Set it up with the
+[recommended install](../getting-started/setup.mdx), then [verify your lockdown](./verify-lockdown.mdx).
 
 ## The layout
 
@@ -28,10 +29,12 @@ and works with all three access modes.
   (<RepoLink path="tree/main/egress-proxy">`egress-proxy/`</RepoLink>) on `aperture_internal` and `aperture_egress`.
   It tunnels only `CONNECT <host>:443` for hosts in a **read-only** allowlist file, and only when the TLS SNI equals
   that host. It resolves the host itself and refuses private, loopback, link-local, CGNAT and metadata addresses. It
-  never decrypts or logs payloads. Aperture uses it through `APERTURE_EGRESS_PROXY=http://aperture-egress:3128`.
-- **TeslaMate's `database` and `mosquitto`** join `aperture_internal` too. Optional ntfy, teslamateapi and a local
-  LLM go there as well. That traffic never goes through the proxy.
-- **The access connector** (tailscale, newt or cloudflared) has its own normal network plus `aperture_internal`.
+  never terminates TLS, so it never sees keys or payloads, and it logs decisions, never content. Aperture uses it
+  through `APERTURE_EGRESS_PROXY=http://aperture-egress:3128`.
+- **TeslaMate's `database` and `mosquitto`** join `aperture_internal` through `teslamate.override.yml`. Optional
+  ntfy, teslamateapi and a local LLM go there as well. That traffic never goes through the proxy.
+- **The access connector** (tailscale, newt or cloudflared, one compose overlay each) has its own normal network plus
+  `aperture_internal`.
 
 | What | Enforced by | Holds if Aperture is compromised? |
 |---|---|---|
@@ -41,161 +44,52 @@ and works with all three access modes.
 | Which feature may call which host, and only when enabled | `backend/src/egress.rs` | No (in-app guard) |
 | Notifications and TeslaMateApi stay on the Docker network | `egress.rs`, and they are only on internal networks | Partly: the network still has no internet |
 
-## Set it up
+## The allowlist
 
-From your TeslaMate folder, with the Aperture repo checked out at `./aperture/src`:
-
-<Steps>
-<Step>
-
-### Copy the files
-
-```sh
-git clone https://github.com/__MAIN_REPO__.git aperture/src
-mkdir -p aperture/hardened aperture/egress aperture/state
-cp aperture/src/deploy/hardened/*.yml aperture/src/deploy/hardened/serve.json aperture/hardened/
-cp aperture/src/egress-proxy/allowlist.example.toml aperture/egress/allowlist.toml
-sudo chown 65532:65532 aperture/state
-```
-
-</Step>
-<Step>
-
-### Trim the allowlist
-
-Edit `aperture/egress/allowlist.toml` and keep only what you use:
+`allowlist.toml` in the Aperture folder starts as a copy of
+<RepoLink path="blob/main/egress-proxy/allowlist.example.toml">`egress-proxy/allowlist.example.toml`</RepoLink>.
+Keep only what you use:
 
 | Host | Keep it when |
 |---|---|
 | `dcfctracker.com` | A DCFC Tracker key is configured |
 | `api.anthropic.com` / `api.openai.com` / `generativelanguage.googleapis.com` | That AI provider is selected for Ion (keep only one) |
-| `your-team.cloudflareaccess.com` (or `*.cloudflareaccess.com`) | `cloudflare_access` mode only |
+| `your-team.cloudflareaccess.com` (or `*.cloudflareaccess.com`) | Cloudflare access only |
 | `vpic.nhtsa.dot.gov` / `api.nhtsa.gov` | NHTSA VIN decode / recalls switched on ([Vehicle profile](../features/vehicle-profile.mdx)) |
 | `api.eia.gov` / `www.ecb.europa.eu` | EIA fuel prices / ECB exchange rates switched on ([Cost savings](../features/fuel-savings.mdx)) |
-| `api.myteslamate.com`, `api.teslemetry.com`, or the Tesla `fleet-api…` and `fleet-auth…` hosts | The [Tesla connection](../features/tesla-connection.mdx) provider you select (coming soon; keep only one) |
+| `api.myteslamate.com`, `api.teslemetry.com`, or the Tesla `fleet-api…` and `fleet-auth…` hosts | The [Tesla connection](../features/tesla-connection.mdx) provider you select (keep only one) |
 
-Entries are exact, lowercase host names. The only wildcard accepted is `*.cloudflareaccess.com`; prefer your exact
-team domain. Every host must also be on Aperture's own allowlist in `egress.rs`: the proxy is a second, independent
-filter, not a way to widen it. Optional `[limits]` (connections, idle, total, handshake and connect timeouts) are
-documented in the example file.
+- Entries are exact, lowercase host names. The only wildcard accepted is `*.cloudflareaccess.com`; prefer your exact
+  team domain.
+- Every host must also be on Aperture's own allowlist in `egress.rs`. The proxy is a second, independent filter, not
+  a way to widen it.
+- The list can't be empty, and any error stops the proxy (it fails closed). Optional `[limits]` (connections, idle,
+  total, handshake and connect timeouts) are documented in the example file.
+- The proxy reads the file once at startup: run `docker compose restart aperture-egress` after editing. Its startup
+  log shows the file's `allowlist_sha256` and the binary `version`, so you can confirm which policy is running.
 
-Check it with the same binary. Exit code `0` means valid, `2` invalid (and the proxy never starts on `2`):
-
-```sh
-docker run --rm -v "$PWD/aperture/egress/allowlist.toml:/a.toml:ro" \
-  __GHCR__/aperture-egress:latest --check-config --config /a.toml
-```
-
-</Step>
-<Step>
-
-### Start it with one access mode
-
-Remove any older `aperture` / `aperture-ts` services from TeslaMate's compose file first. Then pick **one** mode file:
-
-<Tabs items={['Tailscale', 'Pangolin', 'Cloudflare']}>
-<Tab value="Tailscale">
+Check a file with the same binary. Exit code `0` means valid, `2` invalid:
 
 ```sh
-docker compose -f docker-compose.yml -f aperture/hardened/docker-compose.yml \
-  -f aperture/hardened/tailscale.yml up -d
+docker run --rm -v "$PWD/allowlist.toml:/a.toml:ro" \
+  __GHCR__/aperture-egress:<VERSION> --check-config --config /a.toml
 ```
-
-Aperture and the sidecar no longer share a network namespace. The sidecar has the fixed address `172.31.251.10` on
-`aperture_internal`, and Aperture runs with `APERTURE_TRUSTED_PROXIES=172.31.251.10/32`: it accepts
-`Tailscale-User-Login` only from the sidecar, and answers 401 to the same header from any other container.
-
-</Tab>
-<Tab value="Pangolin">
-
-```sh
-docker compose -f docker-compose.yml -f aperture/hardened/docker-compose.yml \
-  -f aperture/hardened/pangolin.yml up -d
-```
-
-newt sits at `172.31.251.11` and is trusted by address **and** by the shared-secret header
-(`APERTURE_PROXY_SECRET`).
-
-</Tab>
-<Tab value="Cloudflare">
-
-```sh
-docker compose -f docker-compose.yml -f aperture/hardened/docker-compose.yml \
-  -f aperture/hardened/cloudflare.yml up -d
-```
-
-Every request carries an Access JWT that Aperture verifies. The signing keys are fetched from your team domain
-through `aperture-egress`, so put your team domain in the allowlist.
-
-</Tab>
-</Tabs>
-
-Secrets (`TS_AUTHKEY`, `APERTURE_DB_PASS`, `NEWT_SECRET`, `TUNNEL_TOKEN`, `APERTURE_PROXY_SECRET`) go in `./.env`,
-never in these files.
-
-</Step>
-</Steps>
-
-The proxy reads its allowlist once at startup: run `docker compose restart aperture-egress` after editing it. Its
-startup log shows the file's `allowlist_sha256` and the binary `version`, so you can confirm which policy is running.
 
 <Callout type="info">
-If `172.31.251.0/24` collides with a network on your host, change the subnet and the fixed addresses together.
+If `172.31.251.0/24` collides with a network on your host, change the subnet in `compose.yml` and the fixed
+addresses in `compose.tailscale.yml` (`.10`) and `compose.pangolin.yml` (`.11`) together.
 </Callout>
 
-## Prove it works
+## Coming from the old `deploy/hardened/` files
 
-The images have no shell. Instead, start a throwaway curl container on the same internal network: it gets exactly
-the network access Aperture has.
+The old files were merged into your TeslaMate project with extra `-f` flags. The new default is its own compose
+project with the same network names and addresses:
 
-```sh
-CURL="docker run --rm --network aperture_internal curlimages/curl:8.11.1 -sS -m 10"
-```
-
-1. **Aperture is on `aperture_internal` only:**
-   ```sh
-   docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(docker compose ps -q aperture)"
-   # aperture_internal
-   ```
-2. **No direct internet.** Both must fail:
-   ```sh
-   $CURL https://example.com            # Could not resolve host
-   $CURL https://1.1.1.1                # timeout / Network is unreachable
-   ```
-3. **The proxy refuses hosts that are not allowlisted:**
-   ```sh
-   $CURL -x http://aperture-egress:3128 https://example.com
-   # CONNECT tunnel failed, response 403
-   ```
-4. **…and plain HTTP, other ports, and an SNI that differs from the CONNECT host:**
-   ```sh
-   $CURL -x http://aperture-egress:3128 http://dcfctracker.com/          # 405
-   $CURL -x http://aperture-egress:3128 https://dcfctracker.com:8443/    # CONNECT ... 403
-   $CURL -x http://aperture-egress:3128 --connect-to example.com:443:dcfctracker.com:443 https://example.com/
-   # TLS handshake fails (sni_mismatch)
-   ```
-5. **It allows an allowlisted host:**
-   ```sh
-   $CURL -x http://aperture-egress:3128 -o /dev/null -w '%{http_code}\n' https://dcfctracker.com/
-   # an HTTP status from dcfctracker.com, e.g. 200 or 30x
-   ```
-6. **Decisions are logged, payloads never:**
-   ```sh
-   docker compose logs aperture-egress | tail
-   # ts=... event=tunnel decision=deny reason=not_allowlisted ... host=example.com
-   # ts=... event=tunnel decision=allow reason=closed ... host=dcfctracker.com bytes_up=... bytes_down=...
-   ```
-7. **Identity headers are refused from anyone but the access connector** (Tailscale mode):
-   ```sh
-   $CURL -o /dev/null -w '%{http_code}\n' -H 'Tailscale-User-Login: you@example.com' \
-     http://aperture:8080/api/v1/auth/me
-   # 401
-   ```
-8. **Aperture agrees.** `egress.external` in `/api/v1/health` lists the same hosts as your allowlist (or fewer).
-
-Also check that nothing on the host itself answers from the internal network. Docker still gives the bridge an
-address on the host (`172.31.251.1` here), so host services listening on all interfaces may reply, e.g.
-`$CURL http://172.31.251.1:<port>/`. Bind host services to specific interfaces, or add a host firewall rule.
+1. In the TeslaMate folder, stop the old services (`docker compose -f docker-compose.yml -f aperture/hardened/... down`),
+   then start TeslaMate alone again with `docker compose up -d`.
+2. Remove the old networks so the new project can create them:
+   `docker network rm aperture_internal aperture_egress aperture_ts`.
+3. Follow the [recommended install](../getting-started/setup.mdx). Your `state` folder and allowlist carry over.
 
 ## Residual risks
 
@@ -203,8 +97,8 @@ address on the host (`172.31.251.1` here), so host services listening on all int
   Aperture reaches the database with its least-privilege role.
 - The access connector and the proxy sit on both sides. Keep their images pinned and updated, and
   [verify `aperture-egress`](./cosign.mdx).
-- Containers get `CAP_NET_RAW` by default. The compose files drop all capabilities from Aperture and the proxy;
-  consider `cap_drop: [NET_RAW]` on the other containers on `aperture_internal` too, so none of them can forge
-  traffic from the access connector's address.
 - An allowlisted host is reachable with any path and payload: the proxy limits *where*, not *what*.
+- The proxy sees hostnames (SNI) and traffic volumes, but not content.
 - TLS Encrypted Client Hello (ECH) puts a different name in the outer SNI; such connections are refused.
+
+The full list, with every attacker scenario: [Security model](./threat-model.mdx).

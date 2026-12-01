@@ -28,8 +28,8 @@ Choose **one** way.
 1. Open **Settings → Charging prices**.
 2. Paste the key and save. Use **Test** to check it and see your remaining quota.
 
-The key is written to `aperture/state/secrets.env` with mode `0600`. The `state/` folder must be writable by uid
-`65532` (see [Initial setup](../getting-started/setup.mdx#create-the-state-folder)).
+The key is written to `aperture/deploy/compose/state/secrets.env` with mode `0600`. The `state/` folder must be writable by uid
+`65532` (see [Install](../getting-started/setup.mdx#get-the-files)).
 
 **In the environment:**
 
@@ -89,5 +89,5 @@ DCFC Tracker skips geofences with a [time-of-use schedule](./time-of-use.mdx).
 | `dcfc_invalid_key` | Check the key, or create a new one |
 | `dcfc_plan_required` | The key's account needs the Pro plan |
 | `dcfc_rate_limited` | Wait until the quota resets. The job resumes on its own |
-| `state_not_writable` | `sudo chown 65532:65532 aperture/state` |
+| `state_not_writable` | `sudo chown 65532:65532 aperture/deploy/compose/state` |
 | `key_set_via_env` | Remove `APERTURE_DCFC_API_KEY` from the environment to manage the key in Settings |

@@ -39,7 +39,7 @@ your car's data comes from and which piece does what.
 | **Tesla servers** | Where your car sends its data. Nothing on your server talks to the car directly. |
 | **API provider** | How TeslaMate gets that data from Tesla. Chosen in TeslaMate's own configuration, not in Aperture. |
 | **TeslaMate** | The logger. It polls and streams from the provider, stores everything in Postgres and publishes live state on MQTT. It holds your Tesla tokens (encrypted with its `ENCRYPTION_KEY`). |
-| **Aperture** | The UI. It reads TeslaMate's database with a [least-privilege role](./setup.mdx#create-a-least-privilege-database-role) and subscribes to MQTT, both over the Docker network. |
+| **Aperture** | The UI. It reads TeslaMate's database with a [least-privilege role](./setup.mdx#connect-teslamate) and subscribes to MQTT, both over the Docker network. |
 
 ### Aperture always needs TeslaMate
 
@@ -84,4 +84,4 @@ reachable, and [Ultra Secure Mode](../security/ultra-secure.mdx) blocks it. See
 ## Next
 
 - [Prerequisites](./prerequisites.mdx): what you need before installing.
-- [Initial setup](./setup.mdx): add Aperture next to TeslaMate.
+- [Install](./setup.mdx): add Aperture next to TeslaMate.

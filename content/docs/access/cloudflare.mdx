@@ -18,18 +18,15 @@ Cloudflare terminates TLS, so Cloudflare can see the traffic. If that matters to
 
 ## Step by step
 
-All files are in `aperture/deploy/cloudflare/`.
+In the [recommended install](../getting-started/setup.mdx) this is the overlay
+<RepoLink path="blob/main/deploy/compose/compose.cloudflare.yml">`compose.cloudflare.yml`</RepoLink>. cloudflared
+gets its own network to reach Cloudflare, plus `aperture_internal` to reach `aperture:8080`.
 
 1. **Create the tunnel.** In the Zero Trust dashboard go to **Networks → Tunnels → Create a tunnel → Cloudflared**.
    Name it, and copy the **tunnel token** from the install command.
-2. **Create `.env`:**
-   ```sh
-   cd aperture/deploy/cloudflare
-   cp .env.example .env && chmod 600 .env
-   ```
+2. **Fill in `.env`** in the Aperture folder (`aperture/deploy/compose`):
    ```sh
    TUNNEL_TOKEN=<TUNNEL_TOKEN>
-   APERTURE_DB_PASS=<APERTURE_DB_PASSWORD>
    APERTURE_CF_TEAM_DOMAIN=your-team.cloudflareaccess.com
    APERTURE_CF_AUD=<AUD_TAG>
    ```
@@ -44,9 +41,10 @@ All files are in `aperture/deploy/cloudflare/`.
 7. **Optional, defence in depth:** in the tunnel's public hostname settings, turn on **Additional application
    settings → Access → Protect with Access** with the same AUD tag, so `cloudflared` also rejects requests without a
    valid token.
-8. **Point at TeslaMate's network** (`networks.teslamate.name`, see `docker network ls`) and start:
+8. **Allow the signing keys through the proxy.** Put your exact team domain in `allowlist.toml`
+   (`your-team.cloudflareaccess.com`), then start:
    ```sh
-   docker compose up -d
+   docker compose -f compose.yml -f compose.cloudflare.yml up -d
    ```
 9. Open `https://aperture.example.com` and sign in at Access.
 
@@ -87,7 +85,7 @@ Cloudflare team, not just Aperture.
 - [ ] After sign-in, **Settings** shows your email and auth mode `cloudflare_access`.
 - [ ] A request from another container without a token is refused:
   ```sh
-  docker run --rm --network teslamate_default curlimages/curl -s -o /dev/null -w '%{http_code}\n' \
+  docker run --rm --network aperture_internal curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}\n' \
     -H 'Cf-Access-Authenticated-User-Email: you@example.com' http://aperture:8080/api/v1/auth/me
   # 401
   ```

@@ -4,7 +4,9 @@ description: "Tailscale, Pangolin or Cloudflare: compare and pick one."
 ---
 
 Aperture never publishes a host port. You reach it through **one** edge, sign in once there, and land straight on the
-dashboard. There is no second Aperture login.
+dashboard. There is no second Aperture login. In the [recommended install](../getting-started/setup.mdx) each edge is
+one compose overlay: `docker compose -f compose.yml -f compose.<tailscale|pangolin|cloudflare>.yml up -d`. The
+connector reaches only the web UI; Aperture itself stays offline behind the [egress proxy](../security/hardened.mdx).
 
 ## At a glance
 
@@ -15,7 +17,7 @@ dashboard. There is no second Aperture login.
 | Who runs the edge | You (`tailscale serve`) | You (a VPS with Pangolin, Gerbil and Traefik) | Cloudflare |
 | TLS ends at | Your Tailscale sidecar | Your Pangolin server | Cloudflare's edge (Cloudflare can see the traffic) |
 | `APERTURE_AUTH` | `tailscale` | `pangolin` | `cloudflare_access` |
-| How Aperture knows who you are | `Tailscale-User-Login` header, loopback only | `Remote-Email` / `Remote-User` from newt's IP **and** a shared secret | A signed RS256 JWT, verified on every request |
+| How Aperture knows who you are | `Tailscale-User-Login` header, only from the sidecar's address | `Remote-Email` / `Remote-User` from newt's IP **and** a shared secret | A signed RS256 JWT, verified on every request |
 | Sign out | Not needed (device-level) | Pangolin dashboard | `/cdn-cgi/access/logout` |
 | Outbound calls for sign-in | None | None | Cloudflare's signing keys only |
 | Needs a domain | No | Yes | Yes |
@@ -28,12 +30,11 @@ All three honour `APERTURE_ALLOWED_USERS` as a second allowlist on top of the ed
 <Tab value="Tailscale">
 
 ```yaml
+# compose.tailscale.yml (excerpt)
   aperture:
-    network_mode: service:aperture-ts   # shares the Tailscale sidecar
     environment:
-      - APERTURE_AUTH=tailscale
-      - APERTURE_BIND=127.0.0.1:8080       # loopback only
-      - APERTURE_ALLOWED_USERS=you@example.com
+      APERTURE_AUTH: tailscale
+      APERTURE_TRUSTED_PROXIES: 172.31.251.10/32   # the sidecar's fixed address
 ```
 
 Full guide: [Tailscale](./tailscale.mdx).
@@ -42,14 +43,13 @@ Full guide: [Tailscale](./tailscale.mdx).
 <Tab value="Pangolin">
 
 ```yaml
+# compose.pangolin.yml (excerpt)
   aperture:
     environment:
-      - APERTURE_AUTH=pangolin
-      - APERTURE_BIND=0.0.0.0:8080
-      - APERTURE_TRUSTED_PROXIES=172.31.250.2/32   # newt's fixed address
-      - APERTURE_PROXY_SECRET=${APERTURE_PROXY_SECRET}
-      - APERTURE_ALLOWED_USERS=you@example.com
-      - APERTURE_LOGOUT_URL=https://pangolin.example.com/
+      APERTURE_AUTH: pangolin
+      APERTURE_TRUSTED_PROXIES: 172.31.251.11/32   # newt's fixed address
+      APERTURE_PROXY_SECRET: ${APERTURE_PROXY_SECRET}
+      APERTURE_LOGOUT_URL: ${APERTURE_LOGOUT_URL:-}
 ```
 
 Full guide: [Pangolin](./pangolin.mdx).
@@ -58,13 +58,12 @@ Full guide: [Pangolin](./pangolin.mdx).
 <Tab value="Cloudflare">
 
 ```yaml
+# compose.cloudflare.yml (excerpt)
   aperture:
     environment:
-      - APERTURE_AUTH=cloudflare_access
-      - APERTURE_BIND=0.0.0.0:8080
-      - APERTURE_CF_TEAM_DOMAIN=your-team.cloudflareaccess.com
-      - APERTURE_CF_AUD=${APERTURE_CF_AUD}
-      - APERTURE_ALLOWED_USERS=you@example.com
+      APERTURE_AUTH: cloudflare_access
+      APERTURE_CF_TEAM_DOMAIN: ${APERTURE_CF_TEAM_DOMAIN}   # your-team.cloudflareaccess.com
+      APERTURE_CF_AUD: ${APERTURE_CF_AUD}
 ```
 
 Full guide: [Cloudflare Tunnel + Access](./cloudflare.mdx).
@@ -82,7 +81,7 @@ Full guide: [Cloudflare Tunnel + Access](./cloudflare.mdx).
   terminates TLS and can see the traffic.
 
 <Callout type="idea">
-Not sure? Start with Tailscale. You can switch later by changing `APERTURE_AUTH` and the edge service. Your data
+Not sure? Start with Tailscale. You can switch later by starting with a different overlay. Your data
 and settings stay the same.
 </Callout>
 

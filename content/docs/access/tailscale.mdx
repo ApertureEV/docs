@@ -7,24 +7,27 @@ The default and most private option. Aperture is reachable only from devices in 
 `https://aperture.your-tailnet.ts.net`, with automatic HTTPS and no host ports.
 
 ```text
- your device ──tailnet (WireGuard)──▶ aperture-ts: tailscale serve :443 ──▶ 127.0.0.1:8080 aperture
-                                        adds Tailscale-User-Login
+ your device ──tailnet (WireGuard)──▶ aperture-ts: tailscale serve :443 ──▶ aperture:8080 on aperture_internal
+                                        adds Tailscale-User-Login            (from 172.31.251.10 only)
 ```
+
+In the [recommended install](../getting-started/setup.mdx) this is the overlay
+<RepoLink path="blob/main/deploy/compose/compose.tailscale.yml">`compose.tailscale.yml`</RepoLink>.
 
 ## How it works
 
-- `aperture` runs with `network_mode: service:aperture-ts`, so both containers share one network namespace.
-- Aperture binds `127.0.0.1:8080`. Only processes in that namespace can reach it, which means only `tailscale serve`.
-- `tailscale serve` terminates HTTPS with a certificate for your `ts.net` name and adds the
-  **`Tailscale-User-Login`** header with the signed-in user's login.
-- In `APERTURE_AUTH=tailscale` mode Aperture trusts that header **only because** the socket is loopback. It refuses
-  to start on any other address unless you set `APERTURE_ALLOW_NON_LOOPBACK=true`, which you should not need.
+- The sidecar `aperture-ts` has its own network to reach the tailnet, plus the fixed address `172.31.251.10` on
+  `aperture_internal`. Aperture is on `aperture_internal` only, so it has no internet route.
+- `tailscale serve` terminates HTTPS with a certificate for your `ts.net` name, adds the **`Tailscale-User-Login`**
+  header with the signed-in user's login, and proxies to `http://aperture:8080`
+  (<RepoLink path="blob/main/deploy/compose/serve.json">`serve.json`</RepoLink>).
+- Aperture runs with `APERTURE_TRUSTED_PROXIES=172.31.251.10/32`: it trusts that header **only** when the TCP peer is
+  the sidecar. Any other container sending it gets 401.
 
 <Callout type="info">
-**Hardened variant.** In the [hardened topology](../security/hardened.mdx), Aperture and the sidecar don't share a
-namespace. The sidecar gets a fixed address on `aperture_internal` (`172.31.251.10`), Aperture binds `0.0.0.0:8080`,
-and `APERTURE_TRUSTED_PROXIES=172.31.251.10/32` makes it accept `Tailscale-User-Login` only from that address. Any
-other container sending the header gets 401.
+**Basic install.** In the [basic install](../getting-started/basic-install.mdx), Aperture shares the sidecar's
+network namespace instead and binds `127.0.0.1:8080`, so only `tailscale serve` can reach it, and its `serve.json`
+proxies to `http://127.0.0.1:8080`.
 </Callout>
 
 ## Step by step
@@ -33,38 +36,20 @@ other container sending the header gets 401.
    turn on **HTTPS Certificates**.
 2. **Create an auth key.** Go to **Settings → Keys → Generate auth key**. A one-off key is fine. If you use ACL tags,
    pick a tag such as `tag:aperture`.
-3. **Add it to `.env`:**
+3. **Add it to `.env`** in the Aperture folder (`aperture/deploy/compose`):
    ```sh
-   echo 'TS_AUTHKEY=<TS_AUTHKEY>' >> .env
+   TS_AUTHKEY=<TS_AUTHKEY>
    ```
-4. **Copy the serve config:**
+4. **Set the allowlist** (recommended), also in `.env`:
    ```sh
-   mkdir -p aperture/tailscale
-   cp aperture/deploy/tailscale/serve.json aperture/tailscale/serve.json
-   ```
-   It contains:
-   ```json
-   {
-     "TCP": { "443": { "HTTPS": true } },
-     "Web": {
-       "${TS_CERT_DOMAIN}:443": {
-         "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
-       }
-     }
-   }
-   ```
-5. **Add the services** `aperture-ts` and `aperture` from [Initial setup](../getting-started/setup.mdx#add-the-services-to-your-compose-file).
-   Keep `APERTURE_BIND=127.0.0.1:8080` and `APERTURE_AUTH=tailscale`.
-6. **Set the allowlist** (recommended):
-   ```yaml
-         - APERTURE_ALLOWED_USERS=you@example.com,partner@example.com
+   APERTURE_ALLOWED_USERS=you@example.com,partner@example.com
    ```
    Logins are compared case-insensitively. Anyone else in your tailnet gets a 401.
-7. **Start it:**
+5. **Start it** (the other steps are in the [recommended install](../getting-started/setup.mdx)):
    ```sh
-   docker compose up -d --build aperture aperture-ts
+   docker compose -f compose.yml -f compose.tailscale.yml up -d
    ```
-8. Open `https://aperture.your-tailnet.ts.net`.
+6. Open `https://aperture.your-tailnet.ts.net`.
 
 ### Limit who can reach it at the network level
 
@@ -87,20 +72,24 @@ so Aperture answers 401. Use a device signed in as a user.
 
 - [ ] `docker compose exec aperture-ts tailscale status` lists the node as `aperture`.
 - [ ] `docker compose exec aperture-ts tailscale serve status` shows `https://aperture.your-tailnet.ts.net` proxying
-      to `http://127.0.0.1:8080`.
-- [ ] `docker compose exec aperture-ts wget -qO- http://127.0.0.1:8080/api/v1/health` returns `"status":"ok"`.
+      to `http://aperture:8080`.
+- [ ] `docker compose ps` shows `aperture-ts` as healthy.
+- [ ] A spoofed header from another container is refused: see [Verify your lockdown](../security/verify-lockdown.mdx).
 - [ ] Opening the URL on a tailnet device shows the dashboard, and **Settings** shows your login.
 - [ ] From a device **outside** the tailnet the name does not resolve.
 - [ ] `docker compose port aperture 8080` prints nothing (no host port).
+
+Run the `docker compose` commands in the Aperture folder, with `COMPOSE_FILE=compose.yml:compose.tailscale.yml` in
+`.env` or the same `-f` flags.
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| Aperture exits with "APERTURE_AUTH=tailscale … APERTURE_BIND must be loopback" | Set `APERTURE_BIND=127.0.0.1:8080` (shared namespace), or set `APERTURE_TRUSTED_PROXIES` to the sidecar's address (hardened). |
+| Aperture exits with "APERTURE_AUTH=tailscale … APERTURE_BIND must be loopback" | Start with the overlay (`-f compose.tailscale.yml`): it sets `APERTURE_TRUSTED_PROXIES` to the sidecar's address. In the basic install, keep `APERTURE_BIND=127.0.0.1:8080`. |
 | Browser shows a certificate error or the name doesn't resolve | Turn on MagicDNS and HTTPS Certificates in the admin console. The first certificate can take a minute. |
 | 401 "unauthorized" | Your login is not in `APERTURE_ALLOWED_USERS`, or the device is tagged. Check the login under **Settings**, or the log line. |
 | `aperture-ts` keeps restarting with an auth error | The auth key expired or was single-use and already consumed. Make a new one, then `docker compose up -d aperture-ts`. |
-| `/dev/net/tun` missing | Some NAS systems lack it. Set `TS_USERSPACE=true` and remove `devices` and `cap_add`. |
-| Health shows `"db":false` | `aperture-ts` must be on TeslaMate's network so `database` resolves. Check `networks:`. |
+| `/dev/net/tun` missing | Some NAS systems lack it. Set `TS_USERSPACE` to `"true"` and remove `devices` and `cap_add` (in a small override file of your own). |
+| Health shows `"db":false` | TeslaMate's `database` isn't on `aperture_internal`. Check `docker-compose.override.yml` in the TeslaMate folder ([Connect TeslaMate](../getting-started/setup.mdx#connect-teslamate)). |
 | Node shows up as `aperture-1` | An old node with the same name exists. Delete it in the admin console, then restart `aperture-ts`. |

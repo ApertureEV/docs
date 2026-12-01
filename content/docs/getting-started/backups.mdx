@@ -4,8 +4,8 @@ description: "What to back up, and why the state folder is sensitive."
 ---
 
 <Callout type="warn">
-**`aperture/state/` holds secrets.** Keys you enter in Settings (DCFC Tracker, notification URL and token, AI
-provider key) are written to `aperture/state/secrets.env` with mode `0600`. Treat every backup of this folder like
+**`aperture/deploy/compose/state/` holds secrets.** Keys you enter in Settings (DCFC Tracker, notification URL and token, AI
+provider key) are written to `aperture/deploy/compose/state/secrets.env` with mode `0600`. Treat every backup of this folder like
 a password manager export.
 </Callout>
 
@@ -13,11 +13,13 @@ a password manager export.
 
 | What | Where | Holds secrets |
 |---|---|---|
-| `secrets.env` | `aperture/state/` | **Yes** |
-| `.env` | TeslaMate folder | **Yes**: DB passwords, `TS_AUTHKEY`, tunnel tokens, proxy secret |
+| `secrets.env` | `aperture/deploy/compose/state/` | **Yes** |
+| `.env` | `aperture/deploy/compose/` | **Yes**: DB password, `TS_AUTHKEY`, tunnel tokens, proxy secret |
+| `.env` | TeslaMate folder | **Yes**: TeslaMate's own secrets |
+| `allowlist.toml` | `aperture/deploy/compose/` | No, but it is your egress policy |
 | Aperture's settings, price suggestions, logs | `aperture` schema in TeslaMate's Postgres | No keys, but location history lives next to it |
 | Tailscale node state | `aperture-ts-state` volume | Yes (node key). Optional: you can re-join with a new auth key |
-| Map extract | `aperture/tiles/basemap.pmtiles` | No. Easy to download again |
+| Map extract | `aperture/deploy/compose/tiles/basemap.pmtiles` | No. Easy to download again |
 
 The `aperture` schema lives in TeslaMate's database, so **TeslaMate's normal database backup already includes it**.
 
@@ -29,7 +31,7 @@ The `aperture` schema lives in TeslaMate's database, so **TeslaMate's normal dat
    ```
 2. Archive the secrets and encrypt the archive. This example uses [age](https://github.com/FiloSottile/age):
    ```sh
-   sudo tar -czf - aperture/state .env | age -r <AGE_PUBLIC_KEY> > aperture-secrets.tar.gz.age
+   sudo tar -czf - aperture/deploy/compose/state aperture/deploy/compose/.env aperture/deploy/compose/allowlist.toml | age -r <AGE_PUBLIC_KEY> > aperture-secrets.tar.gz.age
    ```
 3. Store both files somewhere private. Never in a git repository, a public bucket or a shared drive.
 
@@ -39,12 +41,13 @@ The `aperture` schema lives in TeslaMate's database, so **TeslaMate's normal dat
 2. Restore the secrets:
    ```sh
    age -d -i <AGE_IDENTITY_FILE> aperture-secrets.tar.gz.age | sudo tar -xzf -
-   sudo chown -R 65532:65532 aperture/state
-   chmod 700 aperture/state && chmod 600 aperture/state/secrets.env
+   sudo chown -R 65532:65532 aperture/deploy/compose/state
+   chmod 700 aperture/deploy/compose/state && chmod 600 aperture/deploy/compose/state/secrets.env
    ```
 3. If the `aperture` role does not exist on the new server, create it again with
-   [step 3 of Initial setup](./setup.mdx#create-a-least-privilege-database-role), using the password from `.env`.
-4. Start the stack: `docker compose up -d`.
+   [Connect TeslaMate](./setup.mdx#connect-teslamate), using the password from `.env`.
+4. Start Aperture in `aperture/deploy/compose` with the same overlay as before, then TeslaMate:
+   `docker compose up -d` in each folder.
 
 ## Rotating a leaked key
 

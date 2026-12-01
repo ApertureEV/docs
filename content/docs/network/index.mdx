@@ -11,9 +11,11 @@ This section walks through a single `docker-compose.yml` that runs everything to
 - **TeslaMateApi** for car commands (optional)
 - **`aperture-egress`**, the allowlist-only proxy that is Aperture's only door to the internet
 
-It is the hardened topology from the main repo's <RepoLink path="tree/main/deploy/hardened">`deploy/hardened/`</RepoLink>,
-written out as one file so you can see every piece. The repo ships the same setup as overlay files you merge into
-TeslaMate's compose file; see [Hardened topology](../security/hardened.mdx) for that route. You don't need all of it:
+It is the same topology as the [recommended install](../getting-started/setup.mdx)
+(<RepoLink path="tree/main/deploy/compose">`deploy/compose/`</RepoLink>), written out as one file so you can see every
+piece. **To install, follow the recommended install**: it keeps TeslaMate and Aperture as two compose projects, with
+one overlay file per access method, and is what the main repo ships and tests. Use this page to understand the
+layout, or as a starting point if you prefer a single file. You don't need all of it:
 start with TeslaMate and Aperture, and add the rest when you want the feature.
 
 ## The network diagram
@@ -104,7 +106,7 @@ services:
 
   # ── aperture-egress: the only way out for Aperture ──────────────────────
   aperture-egress:
-    image: __GHCR__/aperture-egress:latest
+    image: __GHCR__/aperture-egress:<VERSION>
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]
@@ -126,7 +128,7 @@ services:
 
   # ── Aperture: internal network only ─────────────────────────────────────
   aperture:
-    image: __GHCR__/aperture:latest   # read-only image; or: build: ./aperture
+    image: __GHCR__/aperture:<VERSION>   # read-only image; pin a release, never latest
     restart: unless-stopped
     depends_on:
       database: { condition: service_started }
@@ -135,6 +137,7 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    user: "65532:65532"
     environment:
       - DATABASE_HOST=database
       - DATABASE_NAME=teslamate
@@ -262,7 +265,7 @@ volumes:
 
 ### The config files
 
-`aperture/hardened/serve.json` (copy it from `deploy/hardened/serve.json`) proxies the tailnet to Aperture on the
+`aperture/hardened/serve.json` (copy it from `deploy/compose/serve.json`) proxies the tailnet to Aperture on the
 internal network:
 
 ```json
@@ -301,14 +304,14 @@ hosts = [
    git clone https://github.com/__MAIN_REPO__.git aperture/src
    mkdir -p aperture/state aperture/tiles aperture/hardened aperture/egress ntfy
    sudo chown 65532:65532 aperture/state
-   cp aperture/src/deploy/hardened/serve.json aperture/hardened/serve.json
+   cp aperture/src/deploy/compose/serve.json aperture/hardened/serve.json
    cp aperture/src/egress-proxy/allowlist.example.toml aperture/egress/allowlist.toml
    ```
    Then trim `allowlist.toml` and save `ntfy/serve.json`.
 3. Check the allowlist with the proxy itself (exit code 0 means valid):
    ```sh
    docker run --rm -v "$PWD/aperture/egress/allowlist.toml:/a.toml:ro" \
-     __GHCR__/aperture-egress:latest --check-config --config /a.toml
+     __GHCR__/aperture-egress:<VERSION> --check-config --config /a.toml
    ```
 4. Start everything:
    ```sh
@@ -336,4 +339,5 @@ If `172.31.251.0/24` is already used on your host, pick another private `/24` an
 - [Who talks to whom](./connections.mdx): every connection in the diagram, and why.
 - [Environment per service](./environment.mdx): the `.env` file and each service's variables.
 - [TeslaMateApi and the kill switch](./teslamateapi.mdx): car commands, step by step.
-- [Hardened topology](../security/hardened.mdx): proof-it-works commands for this layout.
+- [Verify your lockdown](../security/verify-lockdown.mdx): proof-it-works commands for this layout.
+- [Security model](../security/threat-model.mdx): what this layout protects against, and what it doesn't.

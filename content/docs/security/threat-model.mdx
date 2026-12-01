@@ -1,0 +1,156 @@
+---
+title: "Security model"
+description: "What Aperture protects, the trust boundaries, each attack and its mitigation, and what is not covered."
+---
+
+This page mirrors <RepoLink path="blob/main/docs/THREAT_MODEL.md">`docs/THREAT_MODEL.md`</RepoLink> in the main
+repo. It describes the [recommended install](../getting-started/setup.mdx). The
+[basic install](../getting-started/basic-install.mdx) drops the network layer and is weaker where noted.
+
+## The design in one paragraph
+
+The **Aperture container holds the API keys and is offline**: it sits only on `aperture_internal`, an
+`internal: true` Docker network with no gateway, no NAT and no external DNS. Its only way out is the separate
+**`aperture-egress`** proxy, which accepts `CONNECT <host>:443` for hosts in a read-only allowlist and passes the
+**end-to-end-encrypted TLS tunnel** through after checking that the TLS SNI equals that host. TLS runs between
+Aperture and the real API; the proxy never terminates it, so it never sees keys or payloads, and compromising it
+can't leak secrets. Inbound, the access connector (Tailscale, Pangolin's newt or cloudflared) reaches only the web
+UI on the internal network, and every request needs a signed-in identity.
+
+## Diagram
+
+```text
+  browser ──▶ access edge (tailnet / Pangolin SSO / Cloudflare Access)
+                   │  ① identity                                   ┌──────── internet ────────┐
+                   ▼                                               │  allowlisted APIs only   │
+   ┌──── connector (tailscale | newt | cloudflared) ────┐          └────────────▲─────────────┘
+   │          own network + aperture_internal           │                       │ ③ TLS, end to end
+   └──────────────────────┬─────────────────────────────┘          aperture-egress (CONNECT, SNI,
+                          │ HTTP :8080                              allowlist :ro, no private IPs)
+   ═══════════════════════╪════ aperture_internal (internal: true) ════════╪═══════════════════
+                          ▼                                                │
+                     aperture  ── keys in /data/state/secrets.env (0600) ──┘
+                          │ ② least-privilege DB role, MQTT
+                          ▼
+                 TeslaMate database, mosquitto        [ntfy] [teslamateapi] [local LLM]
+```
+
+① ② ③ are the three trust boundaries below.
+
+## Assets
+
+| Asset | Where it lives | Why it matters |
+|---|---|---|
+| TeslaMate data: locations, drives, charging, home and work | TeslaMate's Postgres, read by Aperture's `aperture` role | Reveals where you live, work and go |
+| API keys and tokens: DCFC Tracker, AI provider, EIA, Tesla Fleet | `state/secrets.env` (mode 0600) or env vars, **only** in the Aperture container | Cost (paid APIs); Fleet tokens reach your Tesla account |
+| Car control | Only in the `aperture-car-control` image, off until `APERTURE_CAR_CONTROL=on` | Unlocking, charge port, climate, charging |
+| Access secrets: `TS_AUTHKEY`, `NEWT_SECRET`, `TUNNEL_TOKEN`, `APERTURE_PROXY_SECRET` | `.env` and the connector containers | Let someone impersonate your access path |
+| TeslaMate's own Tesla tokens | TeslaMate's `tokens` table | Aperture's role has **no** access (`REVOKE ALL`) |
+
+## Trust boundaries
+
+1. **Browser ↔ access edge ↔ Aperture.** The edge signs you in. Aperture trusts an identity only from that path:
+   from the sidecar's fixed IP (Tailscale), from newt's IP **and** a shared secret (Pangolin), or from a JWT it
+   verifies itself (Cloudflare). `APERTURE_ALLOWED_USERS` is a second allowlist on top.
+2. **Aperture ↔ TeslaMate database and MQTT.** Plain TCP on `aperture_internal`, with a least-privilege role: read
+   everything except `tokens`, write only geofences, charge cost, geofence assignments and Aperture's own schema.
+3. **Aperture ↔ egress proxy ↔ internet.** [The in-app guard](./guard.mdx) decides which feature may call which host,
+   and only when you enabled it. The [proxy](./hardened.mdx) enforces its own read-only allowlist, port 443 and
+   SNI = host, independently. Aperture validates TLS itself (rustls, bundled Mozilla roots), end to end.
+
+## Attacker scenarios
+
+### A compromised egress proxy
+
+- **Can't read keys or data.** It only relays the bytes of a TLS session between Aperture and the API. It holds no
+  keys and no certificate authority Aperture trusts, so it can't decrypt or change the traffic without Aperture's
+  TLS check failing.
+- **Can't reach the secrets.** Keys live only in Aperture's state volume; the proxy has no mount of it.
+- **Can** see metadata (which hostnames, when, how many bytes), and can drop or delay traffic. It could reach the
+  internet itself, but it has nothing of yours to send.
+- **Mitigations:** read-only, all capabilities dropped, non-root, memory and process limits, distroless; its source
+  and example allowlist are pinned in `security/egress.lock`; the image is [signed](./cosign.mdx).
+
+### A spoofed or compromised third-party API
+
+- **Spoofing fails at TLS.** Aperture checks the certificate chain and host name itself. DNS answers pointing at
+  private, loopback, link-local or metadata addresses are refused by both the proxy and Aperture. Redirects are
+  never followed.
+- **A hostile real API can only return data.** Responses are parsed into strict typed structures with size caps
+  (4 MiB JSON by default) and timeouts. Anything that doesn't fit is an error, not a partial import.
+- **Writes need your approval.** DCFC prices are suggested for you to confirm (unless you turn on auto-apply), the
+  [Ion assistant](../features/ion.mdx) only *proposes* changes that run when you press Apply, and car commands always
+  need a confirmation.
+- **Residual:** an AI provider sees what you send it. Use a local model if that matters.
+
+### A malicious UI request
+
+- **Authentication on every API request**, with identity only from the trusted connector. Identity headers from any
+  other peer get 401; `X-Forwarded-For` is never used for this.
+- **CSRF:** mutating requests need the `X-Aperture: 1` header, which a cross-site form can't send. Cookies are
+  `SameSite=Strict`, `HttpOnly`, `Secure`. The CSP is `'self'` only, with `frame-ancestors 'none'`.
+- **Strict validation:** request bodies are typed structures, most rejecting unknown fields; saved URLs pass the
+  egress guard (`400 egress_blocked`).
+
+<ComingSoon>
+The main repo's `security/api-contract` work adds an OpenAPI contract (utoipa) with `garde` validation on every
+input, rate limits, a **View-only mode** that can read but not change anything, and an OWASP ZAP scan in CI.
+</ComingSoon>
+
+### A stolen session
+
+- **SSO modes:** sessions belong to the edge. Revoke them there (Tailscale admin console, Pangolin dashboard,
+  Cloudflare Access). Cloudflare tokens are verified on every request and expire.
+- **Password mode:** the cookie is HMAC-signed, `HttpOnly`, `Secure`, `SameSite=Strict`, and expires after 30 days.
+  There is no server-side session list: to end every session, rotate `APERTURE_SESSION_SECRET` and restart.
+- A stolen session can do what you can in the UI, but it **can't read keys**: the API never returns them. Car
+  commands need confirmation and are logged; [Ultra Secure Mode](./ultra-secure.mdx) shrinks what a session can do.
+
+### A compromised Aperture container
+
+- **No internet.** The network has no route out. The only exit is the proxy, which reaches only allowlisted API
+  hosts on 443 with matching SNI, so sending data to an attacker's server fails. With Docker Engine 26 or later,
+  DNS can't be used as a side channel either.
+- **Little to work with.** Read-only root file system, distroless image with **no shell**, all capabilities dropped,
+  `no-new-privileges`, uid 65532. Only `/data/state` is writable.
+- **Database damage is bounded** by the least-privilege role.
+- **Residual, by design:** the container **holds the keys**, so code running in it can read them, and could misuse
+  them against the allowlisted APIs themselves (spend your AI quota, send data to the AI provider you allowed).
+  Trim the allowlist to what you use, and keep car control off unless you need it.
+
+### A malicious pull request or supply-chain attack
+
+- **Review gates:** CODEOWNERS names the owner for the egress policy, `security/`, the proxy, the deploy files,
+  hooks and workflows. The [integrity lock](./integrity.mdx) pins the policy and proxy sources; pre-commit and CI fail
+  on an unreviewed change, and the binary refuses to start if its embedded fingerprint doesn't match.
+- **CI** builds and tests every pull request; gitleaks runs in pre-commit and CI.
+- **Images** are built by GitHub Actions and [signed with cosign](./cosign.mdx). Pin them by tag and digest.
+- **Residual:** the project has a **single maintainer account**, so "review from Code Owners" can't be enforced
+  today. The lock and CODEOWNERS make changes visible and deliberate, not independently reviewed. A signature proves
+  *where* an image was built, not that the code is good. See [Branch protection for forks](./branch-protection.mdx).
+
+<ComingSoon>
+The main repo's `security/supply-chain` work adds OpenSSF Scorecard, CodeQL, Dependabot, `cargo-deny` and build
+provenance attestations for the images.
+</ComingSoon>
+
+### Ultra Secure Mode
+
+[Ultra Secure Mode](./ultra-secure.mdx) blocks every external call inside Aperture (only Cloudflare Access signing
+keys stay allowed in `cloudflare_access` mode) and disables car control. Set with `APERTURE_ULTRA_SECURE=on` it is
+locked for the life of the process. It is enforced in code, so it complements the network layer: in the recommended
+install a compromised container still meets the proxy; in the basic install it doesn't.
+
+## Residual risks
+
+| Risk | Why it remains | What you can do |
+|---|---|---|
+| A compromised Aperture container can read the keys | It needs them to call the APIs | Allowlist only what you use; Ultra Secure Mode if you need none |
+| Allowlisted hosts are reachable with any path or payload | The proxy limits *where*, not *what*, and can't see inside TLS | Trim the allowlist; keep one AI provider |
+| The proxy sees metadata (SNI hostnames, timing, sizes) | It must read SNI to enforce the allowlist | Accept it, or use Ultra Secure Mode |
+| Code-owner review isn't enforceable | Single owner account | Compare the policy fingerprint with the release notes; verify signatures |
+| Containers on `aperture_internal` can reach each other | Docker has no per-container rules inside a network | Keep only Aperture's dependencies there |
+| Host services listening on all interfaces answer on the bridge address | Docker gives the bridge a host address | Bind them narrowly or firewall them ([Verify your lockdown](./verify-lockdown.mdx)) |
+| Cloudflare sees your traffic in Cloudflare mode | TLS ends at Cloudflare's edge | Use Tailscale or Pangolin |
+| Password-mode sessions can't be revoked one by one | Stateless signed cookies | Rotate `APERTURE_SESSION_SECRET`, or use an SSO mode |
+| The basic install has no network enforcement | No proxy, normal internet route | Use the recommended install |

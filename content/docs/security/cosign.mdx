@@ -12,7 +12,7 @@ identity, so there is no long-lived key to trust or leak.
 |---|---|
 | `__GHCR__/aperture` | Default, **read-only** build: no car-command code |
 | `__GHCR__/aperture-car-control` | Includes car commands, still off until `APERTURE_CAR_CONTROL=on` |
-| `__GHCR__/aperture-egress` | The allowlist-only egress proxy for the [hardened topology](./hardened.mdx) |
+| `__GHCR__/aperture-egress` | The allowlist-only [egress proxy](./hardened.mdx) of the recommended install |
 
 Each image is tagged `<VERSION>` and `latest`, and ships with build provenance and an SBOM. The release notes list
 every digest and the [egress policy fingerprint](./integrity.mdx).

@@ -77,7 +77,7 @@ IPv4-mapped IPv6 addresses are judged by their IPv4 part, so `::ffff:10.0.0.1` c
 | Variable | Default | Effect |
 |---|---|---|
 | `APERTURE_EGRESS_ALLOW_TAILNET` | `0` | `1` also lets **internal** clients reach Tailscale addresses (`100.64.0.0/10`), e.g. an ntfy server on another tailnet machine. External clients are unaffected |
-| `APERTURE_EGRESS_PROXY` | unset | `http://` or `https://` forward proxy, used only by external clients; internal clients never use a proxy. Never loopback or metadata. See [Hardened topology](./hardened.mdx) |
+| `APERTURE_EGRESS_PROXY` | unset | `http://` or `https://` forward proxy, used only by external clients; internal clients never use a proxy. Never loopback or metadata. See [Egress proxy and allowlist](./hardened.mdx) |
 | `APERTURE_ULTRA_SECURE` | off | `on` blocks every external purpose (except Cloudflare Access keys) and car control, locked for the life of the process. See [Ultra Secure Mode](./ultra-secure.mdx) |
 
 An invalid value stops Aperture at startup.
@@ -120,5 +120,5 @@ curl -s https://aperture.your-tailnet.ts.net/api/v1/health
 
 - **The browser.** It never leaves Aperture's origin anyway: the CSP is `default-src 'self'`.
 - **A modified Aperture.** The guard runs inside Aperture. To enforce the policy even against a modified or
-  compromised container, use the [hardened topology](./hardened.mdx), where Docker gives Aperture no internet route.
+  compromised container, use the [recommended install](../getting-started/setup.mdx) (the default), where Docker gives Aperture no internet route.
 - **Other containers.** TeslaMate, TeslaMateApi and the access connector reach the internet on their own.
