@@ -19,4 +19,6 @@ The main repo (`Anrew3/Aperture---SelfHosted-TeslaMate-Modern-UI`) and its `docs
 Features that are not merged yet carry a "Coming in the next release" callout.
 
 ## Build
-`nice -n 10 mdbook build` must finish without warnings. Stop any `mdbook serve` you start.
+Fumadocs (Next.js static export). `nice -n 10 pnpm install`, then `nice -n 10 pnpm build && pnpm check:links` must
+pass. Owner, repo names and `basePath` live only in `site.config.mjs`; link to the main repo with `<RepoLink>`.
+Stop any `pnpm dev` or preview server you start.
