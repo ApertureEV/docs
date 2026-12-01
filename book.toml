@@ -1,0 +1,25 @@
+[book]
+title = "Aperture"
+description = "Documentation for Aperture, a modern self-hosted UI for TeslaMate"
+authors = ["Aperture contributors"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[output.html]
+default-theme = "light"
+preferred-dark-theme = "navy"
+git-repository-url = "https://github.com/Anrew3/Aperture-Docs"
+edit-url-template = "https://github.com/Anrew3/Aperture-Docs/edit/main/{path}"
+site-url = "/Aperture-Docs/"
+no-section-label = false
+
+[output.html.fold]
+enable = true
+level = 1
+
+[output.html.search]
+enable = true

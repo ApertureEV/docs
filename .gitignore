@@ -1,0 +1,7 @@
+# mdBook output
+/book/
+# Never commit env files or local secrets
+.env
+.env.*
+!.env.example
+.DS_Store
