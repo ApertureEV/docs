@@ -1,9 +1,9 @@
 # Aperture Docs
 
-Documentation for [Aperture](https://github.com/Anrew3/Aperture---SelfHosted-TeslaMate-Modern-UI), a modern,
+Documentation for [Aperture](https://github.com/ApertureEV/aperture), a modern,
 self-hosted UI for [TeslaMate](https://github.com/teslamate-org/teslamate).
 
-**Read it online:** https://anrew3.github.io/Aperture-Docs/
+**Read it online:** https://apertureev.github.io/docs/
 
 The site is built with [Fumadocs](https://fumadocs.dev) (Next.js + fumadocs-mdx) as a fully static export, and
 published to GitHub Pages by [`.github/workflows/pages.yml`](.github/workflows/pages.yml) on every push to `main`.
@@ -23,7 +23,7 @@ Search is static (Orama) and runs in the browser.
 
 ```sh
 pnpm install
-pnpm dev                 # http://localhost:3000/Aperture-Docs/docs
+pnpm dev                 # http://localhost:3000/docs/docs
 pnpm build               # static site in ./out
 pnpm check:links         # after a build
 ```

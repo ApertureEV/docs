@@ -15,7 +15,7 @@ Before committing: `git config core.hooksPath .githooks` (gitleaks pre-commit) m
 `gitleaks dir .` must be clean. Never use `--no-verify`.
 
 ## Source of truth
-The main repo (`Anrew3/Aperture---SelfHosted-TeslaMate-Modern-UI`) and its `docs/API.md` win over these docs.
+The main repo (`ApertureEV/aperture`) and its `docs/API.md` win over these docs.
 Features that are not merged yet carry a "Coming in the next release" callout.
 
 ## Build

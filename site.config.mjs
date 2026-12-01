@@ -1,15 +1,15 @@
 // The one place that knows where this site and the Aperture repos live.
 // Moving to a GitHub organization or a custom domain is a one-line change here.
 
-const owner = 'Anrew3';
-const docsRepo = 'Aperture-Docs';
+const owner = 'ApertureEV';
+const docsRepo = 'docs';
 
 export const site = {
   name: 'Aperture',
   description: 'Documentation for Aperture, a modern self-hosted UI for TeslaMate.',
   owner,
   docsRepo,
-  mainRepo: 'Aperture---SelfHosted-TeslaMate-Modern-UI',
+  mainRepo: 'aperture',
   branch: 'main',
   // GitHub Pages project sites live under /<repo>. Set to '' when a custom domain is used.
   basePath: `/${docsRepo}`,
