@@ -1,0 +1,30 @@
+---
+title: "Setup helper"
+description: "Answer a few questions and get your install steps, the compose files to combine and the .env lines to fill in."
+---
+
+Answer six short questions and get install steps written for your setup: which of the
+<RepoLink path="tree/main/deploy/compose">canonical compose files</RepoLink> to combine, which `.env` lines to fill
+in, which allowlist hosts to keep, and where to get each optional key.
+
+<Callout type="info" title="Nothing leaves your browser">
+The helper runs entirely on this page. It never asks for a real password, key or address, and it sends nothing
+anywhere: the generated config holds placeholders like `<TAILSCALE_AUTH_KEY>` that you replace on your server. Your
+answers are kept only in this page's address, so you can bookmark or share the link.
+</Callout>
+
+<SetupWizard />
+
+## What the helper does not do
+
+- **It doesn't fork the deployment files.** Every command uses the files in the main repo's
+  <RepoLink path="tree/main/deploy/compose">`deploy/compose/`</RepoLink>: `compose.yml` plus exactly one access
+  overlay (plus `compose.myteslamate.yml` if you use MyTeslaMate), and the `.env.example` you copy to `.env`. When those files change, the helper changes with them.
+- **It doesn't replace the full guide.** For what each step does and why, read [Install](./setup.mdx) and
+  [Choose your path](../access/index.mdx).
+
+## Coming later
+
+- **Rivian** through RivianMate, next to TeslaMate (<RepoLink path="issues/56">aperture#56</RepoLink>).
+- **Unraid**, as a Community Apps template.
+- **Railway**, with a one-click template.
