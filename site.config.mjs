@@ -13,6 +13,9 @@ export const site = {
   branch: 'main',
   // GitHub Pages project sites live under /<repo>. Set to '' when a custom domain is used.
   basePath: `/${docsRepo}`,
+  // Railway template code, from railway.com/new/template/<code> after the owner publishes the template in
+  // Railway's dashboard (see content/docs/getting-started/railway.mdx). Empty: no Deploy button is shown.
+  railwayTemplateCode: '',
 };
 
 export const githubUrl = (repo, path = '') =>
@@ -25,3 +28,8 @@ export const pagesUrl = () =>
 export const demoUrl = () => `https://${site.owner.toLowerCase()}.github.io/${site.mainRepo}/`;
 /** Prefix a site-absolute path with the basePath (for fetches that bypass next/link). */
 export const withBase = (path) => `${site.basePath}${path}`;
+/** The Deploy on Railway link, or '' while no template is published. */
+export const railwayTemplateUrl = () =>
+  site.railwayTemplateCode
+    ? `https://railway.com/new/template/${site.railwayTemplateCode}?utm_medium=integration&utm_source=button&utm_campaign=aperture`
+    : '';

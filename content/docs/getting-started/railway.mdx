@@ -1,0 +1,127 @@
+---
+title: "Railway (preview)"
+description: "Run Aperture on Railway, and the exact template the one-click button will deploy."
+---
+
+<RailwayButton />
+
+<Callout type="warn" title="Less isolated than a Docker host">
+Railway has no internal-only network: every service can reach the internet. So the
+[egress proxy](../security/hardened.mdx) can't be enforced at the network level, and only Aperture's
+[in-app guard](../security/guard.mdx) limits what it contacts, like the [basic install](./basic-install.mdx). For the
+hardened, offline install, use a [Docker host](./setup.mdx).
+</Callout>
+
+The [setup helper](./setup-helper.mdx) prints the variables for your choices. This page describes the whole
+project, service by service, so you can build it by hand today. It is also the exact specification for the
+one-click template.
+
+## Access on Railway
+
+| Method | On Railway | Why |
+|---|---|---|
+| **Cloudflare Access** | Recommended | Aperture checks the signed Access token on every request, so it trusts no address |
+| Pangolin | Works | Aperture trusts identity headers only with the shared `X-Aperture-Proxy-Secret` |
+| Tailscale | Not supported | Aperture trusts the Tailscale sidecar by its fixed address, and Railway's private network has none |
+
+No service gets a public Railway domain. You reach Aperture only through `cloudflared` or `newt`, which connect out.
+
+## The services
+
+All services live in **one project**, so they reach each other at `<service>.railway.internal`.
+
+| Service | Source | Variables | Volume |
+|---|---|---|---|
+| `ApertureDB` | Railway's PostgreSQL: Aperture's own database (settings, history, caches) | (Railway's own) | Railway's |
+| `Postgres` | Railway's PostgreSQL: TeslaMate's database | (Railway's own) | Railway's |
+| `mosquitto` | Image `eclipse-mosquitto:2`, start command `mosquitto -c /mosquitto-no-auth.conf` | none | none |
+| `teslamate` | Image `teslamate/teslamate:<pinned-version>` | `ENCRYPTION_KEY=${{secret(32)}}`, `DATABASE_HOST=${{Postgres.RAILWAY_PRIVATE_DOMAIN}}`, `DATABASE_USER=${{Postgres.PGUSER}}`, `DATABASE_PASS=${{Postgres.PGPASSWORD}}`, `DATABASE_NAME=teslamate`, `MQTT_HOST=mosquitto.railway.internal`, `TZ` | none |
+| `aperture` | Image `__GHCR__/aperture:<VERSION>` (never `latest`) | From the helper: `APERTURE_BIND=[::]:8080`, `APERTURE_AUTH`, `APERTURE_DB_*` (references to `ApertureDB`), `DATABASE_*`, `MQTT_HOST`, `APERTURE_ALLOWED_USERS`, keys | `/data/state` |
+| `cloudflared` | Image `cloudflare/cloudflared:<pinned-version>`, start command `tunnel --no-autoupdate run` | `TUNNEL_TOKEN` | none |
+| or `newt` | Image `fosrl/newt:<pinned-version>` | `PANGOLIN_ENDPOINT`, `NEWT_ID`, `NEWT_SECRET` | none |
+
+**Using MyTeslaMate instead of your own TeslaMate?** Leave out `Postgres`, `mosquitto` and `teslamate`. Aperture
+copies your data from your MyTeslaMate instance into `ApertureDB`: set `APERTURE_SOURCE=teslamateapi`,
+`APERTURE_TMAPI_URL`, `APERTURE_TMAPI_AUTH=basic` and `APERTURE_TMAPI_TOKEN` (sealed) instead of `DATABASE_*` and
+`MQTT_HOST`. This is the simplest project on Railway. The main repo's
+<RepoLink path="blob/main/docs/MYTESLAMATE.md">MyTeslaMate guide</RepoLink> has the details.
+
+Already run TeslaMate somewhere else? Leave out `Postgres`, `mosquitto` and `teslamate`, and point `DATABASE_HOST`
+and `MQTT_HOST` at your TeslaMate over a private link. Running Aperture on that same host is usually simpler.
+
+Notes:
+
+- **Bind to `[::]:8080`.** Older Railway environments resolve `*.railway.internal` to IPv6 only.
+- **TeslaMate's database must be called `teslamate`.** The role script grants access to that name. Create it once with
+  `railway connect Postgres` and `CREATE DATABASE teslamate;` before TeslaMate first starts.
+- **The volume is owned by root.** Railway mounts volumes as root, and the Aperture image runs as uid 65532. Set
+  `RAILWAY_RUN_UID=0` on `aperture` so it can write `/data/state`, or Settings can't save anything.
+- **No master key file.** Railway has no Docker secrets, so Aperture runs without encryption at rest: Settings can't
+  store keys and Ion history isn't kept. Set keys as **sealed** service variables instead. They win over Settings.
+- **TeslaMate's own UI** (port 4000, where you sign in to Tesla) needs a way in too: add it as a second hostname on
+  the same tunnel or Pangolin site, behind the same sign-in. Never give it a public Railway domain.
+
+## Set it up by hand
+
+<Steps>
+<Step>
+
+### Create the services
+
+Create an empty project, then add each service from the table above with **New → Docker Image** (and **New →
+Database → PostgreSQL**, twice: `Postgres` and `ApertureDB`). Paste the variables from the [setup helper](./setup-helper.mdx) into
+**Variables → Raw Editor**. Seal every secret.
+
+</Step>
+<Step>
+
+### Create the database role
+
+In a clone of the main repo, with the [Railway CLI](https://docs.railway.com/guides/cli):
+
+```text
+railway connect Postgres
+\c teslamate
+\set pw '''<APERTURE_ROLE_PASSWORD>'''
+\i deploy/sql/aperture-role.sql
+```
+
+Use the same password in `aperture`'s `DATABASE_PASS`. Skip this step with MyTeslaMate.
+
+</Step>
+<Step>
+
+### Connect the access method
+
+Cloudflare: give the tunnel a public hostname `aperture.example.com` → `http://aperture.railway.internal:8080`
+and protect it with an Access application ([Cloudflare](../access/cloudflare.mdx)). Pangolin: create the resource
+with target `http://aperture.railway.internal:8080` and the custom header ([Pangolin](../access/pangolin.mdx)).
+
+</Step>
+<Step>
+
+### Check it
+
+The `aperture` deploy log shows the auth mode, a database connection and an MQTT subscription. Open
+`https://aperture.example.com` and sign in.
+
+</Step>
+</Steps>
+
+## Publishing the one-click template (maintainers)
+
+A Railway template can't be defined by a file in the repo: `railway.json` / `railway.toml` only configure how one
+service builds and deploys. A multi-service template is created in Railway's dashboard and gets a code there. To
+publish it:
+
+1. Build the project above in a maintainer's Railway workspace with **placeholder** values, and test it end to end.
+2. **Settings → Generate Template from Project** (or **Templates → New Template** and add the services).
+3. In the template editor, mark the user inputs as required with a description: `APERTURE_ALLOWED_USERS`,
+   `APERTURE_CF_TEAM_DOMAIN`, `APERTURE_CF_AUD`, `TUNNEL_TOKEN`. Generate the rest: `ENCRYPTION_KEY=${{secret(32)}}`,
+   and the Aperture role's password with `${{secret(32)}}` shared through a reference variable.
+4. Pin every image to a version, never `latest`.
+5. Publish it, then put its code in `railwayTemplateCode` in this site's `site.config.mjs`. The button at the top
+   of this page and in the helper appears on the next build.
+
+Because the role script must run once by hand (step 2 above), the template stays a **preview** until Aperture can
+create its own role on first start.

@@ -7,7 +7,8 @@ import { CheckCircle, InfoCircle, WarningTriangle, XmarkCircle } from 'iconoir-r
 import type { ComponentProps } from 'react';
 import type { MDXComponents } from 'mdx/types';
 import type { ReactNode } from 'react';
-import { demoUrl, mainRepoUrl } from '@/lib/shared';
+import { demoUrl, mainRepoUrl, railwayTemplateUrl } from '@/lib/shared';
+import { SetupWizard } from '@/components/setup-wizard';
 
 /** A link into the main Aperture repository; the owner and repo come from site.config.mjs. */
 function RepoLink({ path = '', children }: { path?: string; children: ReactNode }) {
@@ -44,6 +45,27 @@ function ComingSoon({ children }: { children?: ReactNode }) {
   );
 }
 
+/**
+ * The Deploy on Railway button. It renders only once the owner has published the template in Railway's
+ * dashboard and set `railwayTemplateCode` in site.config.mjs; until then it says so instead of faking a link.
+ */
+function RailwayButton() {
+  const href = railwayTemplateUrl();
+  if (!href)
+    return (
+      <Callout type="info" title="Template not published yet">
+        The one-click Railway template is being set up. Until it is live, create the services by hand as described
+        below.
+      </Callout>
+    );
+  return (
+    <a href={href} className="not-prose inline-block">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="https://railway.com/button.svg" alt="Deploy on Railway" height={40} />
+    </a>
+  );
+}
+
 export function getMDXComponents(components?: MDXComponents) {
   return {
     ...defaultMdxComponents,
@@ -55,6 +77,8 @@ export function getMDXComponents(components?: MDXComponents) {
     RepoLink,
     DemoLink,
     ComingSoon,
+    SetupWizard,
+    RailwayButton,
     ...components,
   } satisfies MDXComponents;
 }
