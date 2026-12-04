@@ -306,6 +306,7 @@ hosts = [
    sudo chown 65532:65532 aperture/state
    cp aperture/src/deploy/compose/serve.json aperture/hardened/serve.json
    cp aperture/src/egress-proxy/allowlist.example.toml aperture/egress/allowlist.toml
+   chmod 644 aperture/egress/allowlist.toml   # the proxy runs as uid 65532
    ```
    Then trim `allowlist.toml` and save `ntfy/serve.json`.
 3. Check the allowlist with the proxy itself (exit code 0 means valid):

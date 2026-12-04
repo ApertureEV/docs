@@ -49,6 +49,7 @@ git clone https://github.com/__MAIN_REPO__.git aperture
 cd aperture/deploy/compose
 cp .env.example .env && chmod 600 .env
 cp ../../egress-proxy/allowlist.example.toml allowlist.toml
+chmod 644 allowlist.toml   # the egress proxy runs as uid 65532 and must be able to read it (no secrets in it)
 mkdir -p state tiles
 sudo chown 65532:65532 state && sudo chmod 700 state
 ```
@@ -86,7 +87,9 @@ release notes to the `image:` lines: `__GHCR__/aperture:<VERSION>@sha256:<digest
 ## Trim the allowlist
 
 `allowlist.toml` is the proxy's whole world: a host that isn't listed can't be reached, whatever Aperture asks for.
-Delete every host for a feature you don't use.
+Delete every host for a feature you don't use. Keep the file world-readable (`chmod 644 allowlist.toml`): the proxy
+runs as uid `65532`, and with a strict umask it fails with `Permission denied` and Aperture never starts
+(`aperture-egress is unhealthy`).
 
 | Keep | When |
 |---|---|
