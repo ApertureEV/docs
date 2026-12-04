@@ -76,8 +76,8 @@ export const hostingChoices: Choice<Hosting>[] = [
   {
     id: 'railway',
     title: 'Railway',
-    text: 'Cloud hosting. Less isolated: Railway has no internal-only network, so only the in-app guard limits egress.',
-    badge: 'Preview',
+    text: 'Cloud hosting, with a one-click template.',
+    soon: 'Coming soon',
   },
   { id: 'unraid', title: 'Unraid', text: 'A Community Apps template.', soon: 'Coming later' },
 ];
@@ -620,7 +620,8 @@ export function decodeAnswers(hash: string): Answers {
   const p = new URLSearchParams(hash.replace(/^#/, ''));
   const pick = <T extends string>(v: string | null, ok: readonly T[], d: T): T => (v && ok.includes(v as T) ? (v as T) : d);
   const d = defaultAnswers;
-  const hosting = pick(p.get('hosting'), ['docker', 'railway'] as const, d.hosting);
+  // Railway is shown as coming soon: a shared link can't select it.
+  const hosting = pick(p.get('hosting'), ['docker'] as const, d.hosting);
   let access = pick(p.get('access'), ['tailscale', 'pangolin', 'cloudflare'] as const, d.access);
   if (hosting === 'railway' && access === 'tailscale') access = 'cloudflare';
   const n = Number.parseInt(p.get('teslaCount') ?? '', 10);
